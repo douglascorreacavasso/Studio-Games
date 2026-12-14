@@ -1,0 +1,50 @@
+name: Thirty mini games visual audit
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/minigame-audit.yml']
+permissions:
+  contents: read
+jobs:
+  evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: npm test
+      - run: pip install playwright
+      - run: python -m playwright install --with-deps chromium
+      - name: Install real materials
+        run: |
+          python scripts/texture_library.py --resolution 1 --asset Bricks063 --asset Planks011 --asset PaintedMetal015
+          for asset in Bricks099 PaintedMetal006 Fabric001 Ground037 Rock030; do
+            python scripts/texture_library.py --resolution 1 --asset "$asset" || echo "Unavailable $asset"
+          done
+      - run: python scripts/minigame_evidence.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: thirty-minigames-prints
+          path: mini-evidence/
+          if-no-files-found: warn
+  source:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: audit-source
+          path: |
+            src/
+            tests/
+            scripts/
+            oficina.html
+            index.html
+            style.css
+            package.json
