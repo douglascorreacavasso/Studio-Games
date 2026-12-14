@@ -42,6 +42,18 @@ with sync_playwright() as p:
                 page.locator('[data-tab="world"]').click()
                 page.locator('#atelierHelp summary').click()
                 assert page.locator('#atelierHelp').get_attribute('open') is not None
+            if label=='depois' and page.locator('#focusSelection').count():
+                page.locator('#focusSelection').click()
+                page.wait_for_timeout(300)
+                assert 'Câmera focada:' in page.locator('#log').inner_text()
+                if viewport=='mobile': page.evaluate('window.scrollTo(0,0)')
+                page.screenshot(path=str(out/f'{label}-{viewport}-focus.png'),full_page=True)
+                page.locator('#resetCamera').click()
+                page.locator('#play').click()
+                page.wait_for_timeout(500)
+                assert 'simulando' in page.locator('#status').inner_text()
+                page.locator('#play').click()
+                assert 'edição' in page.locator('#status').inner_text()
             assert not errors,errors
             page.close()
     browser.close()
@@ -58,4 +70,4 @@ for viewport in ['desktop','mobile']:
         parts.append('</div></section>')
 parts.append('</html>')
 (out/'index.html').write_text(''.join(parts),encoding='utf8')
-print('56 screenshots reais:',out)
+print('Capturas reais:',len(list(out.glob('*.png'))),out)
