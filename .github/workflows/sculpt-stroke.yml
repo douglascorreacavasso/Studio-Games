@@ -25,6 +25,7 @@ jobs:
           mkdir -p stroke-evidence
           python - <<'PY'
           from pathlib import Path
+          import json
           from playwright.sync_api import sync_playwright
           with sync_playwright() as p:
               b=p.chromium.launch(args=['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
@@ -46,6 +47,12 @@ jobs:
               assert page.locator('#mode').inner_text()=='WebGL'
               def point():
                   return page.evaluate("""() => {const c=document.querySelector('#gizmo'),r=c.getBoundingClientRect(),d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;for(let y=5;y<c.height-5;y++)for(let x=5;x<c.width-5;x++){const i=(y*c.width+x)*4;if(d[i]===255&&d[i+1]===208&&d[i+2]===94&&d[i+3]===255)return {x:r.left+x,y:r.top+y};}throw Error('Selected vertex not visible');}""")
+              def snapshot():
+                  with page.expect_download() as d:
+                      page.locator('#save').click()
+                  raw=json.loads(Path(d.value.path()).read_text(encoding='utf-8'))
+                  return next(l['scene'] for l in raw['levels'] if l['id']==raw['active'])
+              original=snapshot()
               before=page.locator('#view').screenshot(path='stroke-evidence/01-before.png')
               pt=point()
               page.mouse.move(pt['x'],pt['y'])
@@ -55,15 +62,19 @@ jobs:
               page.mouse.up()
               page.wait_for_timeout(300)
               after=page.locator('#view').screenshot(path='stroke-evidence/02-after.png')
+              changed=snapshot()
+              assert original!=changed, 'The committed stroke did not change scene geometry'
               assert before!=after
               assert 'aplicações em um traço' in page.locator('#log').inner_text()
               page.screenshot(path='stroke-evidence/03-editor.png')
               click('Desfazer')
               page.wait_for_timeout(300)
-              assert page.locator('#view').screenshot()==before
+              assert snapshot()==original, 'Undo did not restore the saved scene'
+              page.locator('#view').screenshot(path='stroke-evidence/04-undo.png')
               click('Refazer')
               page.wait_for_timeout(300)
-              assert page.locator('#view').screenshot()==after
+              assert snapshot()==changed, 'Redo did not restore the edited scene'
+              page.locator('#view').scroll_into_view_if_needed()
               pt=point()
               page.mouse.move(pt['x'],pt['y'])
               page.mouse.down()
@@ -73,6 +84,24 @@ jobs:
               page.mouse.up()
               page.wait_for_timeout(300)
               assert page.locator('#view').screenshot()==after
+              click('Selecionar faces na tela')
+              page.wait_for_timeout(350)
+              page.locator('#view').scroll_into_view_if_needed()
+              xy=page.evaluate("""() => {const c=document.querySelector('#gizmo'),r=c.getBoundingClientRect(),d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;for(let y=5;y<c.height-5;y++)for(let x=5;x<c.width-5;x++){const i=(y*c.width+x)*4;if(d[i]>230&&d[i+1]>150&&d[i+1]<220&&d[i+2]<110&&d[i+3]>80)return [r.left+x,r.top+y];}throw Error('Face highlight missing');}""")
+              page.mouse.click(*xy)
+              page.wait_for_timeout(200)
+              page.screenshot(path='stroke-evidence/05-face.png')
+              before_inset=snapshot()
+              click('Inset da face selecionada')
+              page.wait_for_timeout(350)
+              after_inset=snapshot()
+              changed_meshes=[(x['mesh'],y['mesh']) for x,y in zip(before_inset['entities'],after_inset['entities']) if x.get('mesh')!=y.get('mesh')]
+              assert len(changed_meshes)==1
+              m,n=changed_meshes[0]
+              assert len(n['faces'])==len(m['faces'])+6 and len(n['vertices'])==len(m['vertices'])+3
+              page.screenshot(path='stroke-evidence/06-inset.png')
+              click('Desfazer')
+              assert snapshot()==before_inset
               assert not errors,errors
               b.close()
           PY
