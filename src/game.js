@@ -1,10 +1,11 @@
 (function(root){'use strict';
-const C=typeof module!=='undefined'?require('./project.js'):root.SGCore,W=typeof module!=='undefined'?require('./workspace.js'):root.SGWorkspace,R=typeof module!=='undefined'?require('./runtime.js'):root.SGRuntime;
+const C=typeof module!=='undefined'?require('./project.js'):root.SGCore,W=typeof module!=='undefined'?require('./workspace.js'):root.SGWorkspace,R=typeof module!=='undefined'?require('./runtime.js'):root.SGRuntime,M=typeof module!=='undefined'?require('./minigames.js'):root.SGMini;
 function inside(s,t){const a=s.runtime.p.actors.find(a=>a.kind==='player'),e=s.runtime.p.entities.find(e=>e.id===a?.id);return !!e&&Math.hypot(...e.position.map((v,i)=>v-t.position[i]))<=t.radius;}
-function enter(s,id){const level=s.workspace.levels.find(l=>l.id===id);if(!level)throw Error('Nível inexistente');s.level=id;s.runtime=R.create(level.scene);s.rules=(s.workspace.transitions||[]).filter(t=>t.from===id);s.armed=new Set(s.rules.filter(t=>t.kind==='portal'&&!inside(s,t)).map(t=>t.id));}
+function enter(s,id){const level=s.workspace.levels.find(l=>l.id===id);if(!level)throw Error('Nível inexistente');s.level=id;s.runtime=R.create(level.scene);s.challenge=M.create(s.runtime.p);s.rules=(s.workspace.transitions||[]).filter(t=>t.from===id);s.armed=new Set(s.rules.filter(t=>t.kind==='portal'&&!inside(s,t)).map(t=>t.id));}
 function create(w,start='active'){W.validate(w);if(!['active','entry'].includes(start))throw Error('Modo inicial inválido');const s={workspace:C.clone(w),level:null,runtime:null,rules:[],armed:new Set(),transitions:[],get p(){return this.runtime.p;},get events(){return this.runtime.events;}};enter(s,s.workspace[start]);return s;}
 function step(s,dt,input={}){
- R.step(s.runtime,dt,input);
+ if(s.challenge&&s.challenge.status!=='playing')return s;
+ R.step(s.runtime,dt,input);M.step(s.challenge,s.runtime);
  let next=null;
  for(const t of s.rules){
   if(t.kind==='timer'&&s.runtime.t+1e-9>=t.seconds){if(!next)next=t;}
