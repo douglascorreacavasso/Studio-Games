@@ -18,6 +18,23 @@ function setEntry(w,id){return change(w,n=>{n.entry=id;});}
 function save(w,scene){return change(w,n=>{n.levels.find(l=>l.id===n.active).scene=clone(scene);});}
 function remove(w,id){return change(w,n=>{if(id===n.entry||id===n.active)throw Error('Altere o nível ativo e inicial antes de excluir');if(!n.levels.some(l=>l.id===id))throw Error('Nível inexistente');n.levels=n.levels.filter(l=>l.id!==id);});}
 function active(w){return clone(validate(w).levels.find(l=>l.id===w.active).scene);}
-const api={validate,create,add,select,setEntry,save,remove,active};
+// Immutable workspace snapshots; editor commands share one undo/redo history.
+function store(initial){
+ let w=clone(validate(initial)),undo=[],redo=[];
+ function commit(next){next=validate(next);if(JSON.stringify(next).length>10000000)throw Error('Limite de tamanho do projeto excedido');undo.push(w);if(undo.length>40)undo.shift();w=next;redo=[];return active(w);}
+ function edit(fn){let scene=active(w);fn(scene);return commit(save(w,scene));}
+ return {get:()=>active(w),workspace:()=>clone(w),edit,replace:scene=>commit(save(w,scene)),
+ replaceWorkspace:next=>commit(clone(validate(next))),
+ addLevel:(id,scene)=>commit(select(add(w,id,scene),id)),
+ selectLevel:id=>id===w.active?active(w):commit(select(w,id)),
+ entryLevel:id=>id===w.entry?active(w):commit(setEntry(w,id)),
+ removeLevel:id=>commit(remove(w,id)),
+ rename:name=>commit(change(w,n=>{n.name=name;})),
+ undo(){if(undo.length){redo.push(w);w=undo.pop();}return active(w);},
+ redo(){if(redo.length){undo.push(w);w=redo.pop();}return active(w);}
+ };
+}
+function importProject(raw){return raw?.schema==='studio.games.workspace/1'?clone(validate(raw)):create(C.fromXodo(raw));}
+const api={validate,create,add,select,setEntry,save,remove,active,store,importProject};
 if(typeof module!=='undefined')module.exports=api;else root.SGWorkspace=api;
 })(globalThis);
