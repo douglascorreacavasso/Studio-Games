@@ -14,7 +14,7 @@ Uma aplicação única, com ateliês independentes que trabalham no mesmo projet
 ## Ateliês disponíveis (primeiro incremento)
 | Mesa | O que já existe |
 |---|---|
-| Projetos e cenas | Até 64 níveis, cena inicial, histórico, importação e exportação do projeto inteiro |
+| Projetos e cenas | Até 64 níveis, cena inicial, transições por tempo ou portal, histórico, importação e exportação do projeto inteiro |
 | Mundos | território, composição, hierarquia, primitivas |
 | Ambientes | bioma, terreno procedural, céu, luz |
 | Itens e veículos | biblioteca inicial e grupos |
@@ -37,4 +37,7 @@ Os pacotes precisam de homologação nativa, assinatura, ícone de executável e
 Veja [arquitetura, fontes, fluxo e limites](docs/ARQUITETURA.md) e [testes](tests/core.test.cjs). A renderização WebGL e a interface real ainda precisam de homologação. Não é um substituto completo de Unity, Godot ou Blender, não possui rig ou editor de malha avançado. Os gêneros são configurações de projeto, não jogos completos.
 
 ## Evolução 0.4
-Veja [auditoria multidisciplinar e plano de evolução](docs/AUDITORIA_MULTIMOTOR.md). A biblioteca gera cópias independentes, não instâncias vinculadas a um recurso compartilhado. O gerenciamento de múltiplos níveis está integrado à oficina. Ainda não há transição de níveis no runtime, biblioteca global compartilhada entre cenas, GLB ou exportação de jogos completos. O botão Simular executa somente o nível ativo. A cena inicial é metadado para o futuro exportador. Para exportar no formato antigo, use Projetos e cenas → Exportar apenas cena atual. A homologação visual e nativa permanece pendente.
+Veja [auditoria multidisciplinar e plano de evolução](docs/AUDITORIA_MULTIMOTOR.md). A biblioteca gera cópias independentes, não instâncias vinculadas a um recurso compartilhado. O gerenciamento de múltiplos níveis está integrado à oficina. O runtime agora inicia na cena ativa (Simular) ou na inicial (Projetos e cenas → Testar jogo da cena inicial), com transições por tempo e por proximidade. Ainda não há biblioteca global compartilhada entre cenas, GLB ou exportação de jogos completos. Para exportar no formato antigo, use Projetos e cenas → Exportar apenas cena atual. A homologação visual e nativa permanece pendente.
+
+## Teste de fluxo entre níveis
+Em Projetos e cenas, crie um segundo nível. Retorne ao primeiro, escolha o destino e adicione uma transição por tempo (mínimo 0,25 s) ou um portal XYZ com raio. O portal usa a posição do jogador e exige entrada na região; se nascer dentro dela, precisa sair e retornar. Teste a partir da cena inicial. As regras são avaliadas em ordem de criação, uma mudança por chamada de atualização. O destino começa com seus próprios objetos e relógio; ainda não existe persistência de inventário ou estado entre visitas nem marcador visual de portal. Parar restaura o editor. Remova transições antes de excluir níveis referenciados. O arquivo antigo de cena única continua importável.
