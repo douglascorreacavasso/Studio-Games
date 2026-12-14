@@ -1,4 +1,5 @@
 name: Thirty mini games visual audit
+# Revision 2: verify corrected reachable layouts.
 on:
   workflow_dispatch:
   push:
