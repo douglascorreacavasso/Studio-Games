@@ -49,5 +49,6 @@ function lighting(){const p=C.blank('Laboratório de luz e sombras');p.area=16;p
  C.entity('esfera',{position:[1.7,0,-1.5],size:[1.8,1.8,1.8],shape:'sphere',color:'#b2805f',surface:{kind:'metal',asset:'PaintedMetal015',scale:1,roughness:.55,metallic:.5}}),
  C.entity('laje',{position:[0,0,2],size:[3,.4,1.4],color:'#b4b2a2',surface:{kind:'stone',asset:'Bricks063',scale:1,roughness:.85,metallic:0}})
  ];return C.validate(p);}
-const api={scene,corridor,masonry,lighting};if(typeof module!=='undefined')module.exports=api;else root.SGMaterialDemo=api;
+function coloredLighting(){const p=lighting();p.name='Laboratório de iluminação colorida';p.environment.light=.25;p.environment.lights=[{id:'warm',name:'Âmbar',position:[-3,2.6,2],color:'#ff9b42',intensity:5,range:10,enabled:true},{id:'cool',name:'Azul',position:[3,2.2,1],color:'#429dff',intensity:5,range:10,enabled:true}];return C.validate(p);}
+const api={scene,corridor,masonry,lighting,coloredLighting};if(typeof module!=='undefined')module.exports=api;else root.SGMaterialDemo=api;
 })(globalThis);
