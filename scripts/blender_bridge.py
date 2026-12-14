@@ -218,6 +218,15 @@ if level is not None and level>=9:
     cam.data.dof.use_dof=True;cam.data.dof.focus_distance=(cam.location-Vector((0,0,1.8 if a.closeup else 1))).length;cam.data.dof.aperture_fstop=setting('fstop',8,1.4,22);cam.data.lens=setting('lens',45,18,100)
 for name,loc,power,size in [('Principal',(area*.2,-area*.3,area*.75),area*area*18,area*.4),('Preenchimento',(-area*.4,area*.15,area*.4),area*area*8,area*.5)]:
     bpy.ops.object.light_add(type='AREA',location=loc);o=bpy.context.object;o.name=name;o.data.energy=power*p['environment']['light']*(setting('exposure',1,.1,3) if level is not None and level>=5 else 1);o.data.shape='DISK';o.data.size=size;o.rotation_euler=(-o.location).to_track_quat('-Z','Y').to_euler()
+# Point sources use the same positions and colors; Blender's physical falloff is not the preview attenuation.
+if level is None or level>=5:
+    for light in p['environment'].get('lights',[])[:4]:
+        if not light['enabled'] or light['intensity']<=0:continue
+        bpy.ops.object.light_add(type='POINT',location=xyz(light['position']))
+        o=bpy.context.object;o.name=light['name'];o.data.color=rgb(light['color'])
+        o.data.energy=light['intensity']*100;o.data.shadow_soft_size=.15
+        o.data.use_custom_distance=True;o.data.cutoff_distance=light['range']
+        o['studio_light_id']=light['id']
 a.output.parent.mkdir(parents=True,exist_ok=True);bpy.ops.wm.save_as_mainfile(filepath=str(a.output.resolve()))
 if a.render:
     a.render.parent.mkdir(parents=True,exist_ok=True);sc.render.filepath=str(a.render.resolve());sc.render.image_settings.file_format='PNG';bpy.ops.render.render(write_still=True)
