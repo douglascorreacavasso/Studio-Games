@@ -1,0 +1,84 @@
+name: Continuous sculpt stroke proof
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/sculpt-stroke.yml']
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: npm test
+      - run: pip install playwright
+      - run: python -m playwright install --with-deps chromium
+      - name: Test pointer stroke, undo and escape
+        run: |
+          mkdir -p stroke-evidence
+          python - <<'PY'
+          from pathlib import Path
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as p:
+              b=p.chromium.launch(args=['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+              page=b.new_page(viewport={'width':1440,'height':1000})
+              errors=[]
+              page.on('pageerror',lambda e:errors.append(str(e)))
+              page.goto((Path.cwd()/'oficina.html').as_uri())
+              def click(n):page.get_by_role('button',name=n,exact=True).click()
+              page.locator('[data-tab="quality"]').click()
+              click('Criar parede de pedras (nova cena)')
+              click('Focar seleção')
+              page.get_by_label('Índice do vértice',exact=True).fill('17')
+              page.get_by_label('Índice do vértice',exact=True).press('Tab')
+              page.get_by_label('Pincel',exact=True).select_option('deflate')
+              page.get_by_label('Força do pincel (0–1)',exact=True).fill('1')
+              click('Esculpir com mouse')
+              page.locator('#view').scroll_into_view_if_needed()
+              page.wait_for_timeout(500)
+              assert page.locator('#mode').inner_text()=='WebGL'
+              def point():
+                  return page.evaluate("""() => {const c=document.querySelector('#gizmo'),r=c.getBoundingClientRect(),d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;for(let y=5;y<c.height-5;y++)for(let x=5;x<c.width-5;x++){const i=(y*c.width+x)*4;if(d[i]===255&&d[i+1]===208&&d[i+2]===94&&d[i+3]===255)return {x:r.left+x,y:r.top+y};}throw Error('Selected vertex not visible');}""")
+              before=page.locator('#view').screenshot(path='stroke-evidence/01-before.png')
+              pt=point()
+              page.mouse.move(pt['x'],pt['y'])
+              page.mouse.down()
+              page.mouse.move(pt['x']+12,pt['y'],steps=4)
+              page.wait_for_timeout(300)
+              page.mouse.up()
+              page.wait_for_timeout(300)
+              after=page.locator('#view').screenshot(path='stroke-evidence/02-after.png')
+              assert before!=after
+              assert 'aplicações em um traço' in page.locator('#log').inner_text()
+              page.screenshot(path='stroke-evidence/03-editor.png')
+              click('Desfazer')
+              page.wait_for_timeout(300)
+              assert page.locator('#view').screenshot()==before
+              click('Refazer')
+              page.wait_for_timeout(300)
+              assert page.locator('#view').screenshot()==after
+              pt=point()
+              page.mouse.move(pt['x'],pt['y'])
+              page.mouse.down()
+              page.mouse.move(pt['x']+12,pt['y'],steps=4)
+              page.wait_for_timeout(250)
+              page.keyboard.press('Escape')
+              page.mouse.up()
+              page.wait_for_timeout(300)
+              assert page.locator('#view').screenshot()==after
+              assert not errors,errors
+              b.close()
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: continuous-sculpt-evidence
+          path: stroke-evidence/
+          if-no-files-found: warn
