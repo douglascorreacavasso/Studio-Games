@@ -1,0 +1,25 @@
+{
+  "name": "studio-games",
+  "displayName": "Studio Games — Ateliês",
+  "description": "Oficina experimental de mundos e personagens 3D",
+  "version": "0.3.0",
+  "publisher": "douglascorreacavasso",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onCommand:studioGames.open"
+  ],
+  "main": "./extension.cjs",
+  "contributes": {
+    "commands": [
+      {
+        "command": "studioGames.open",
+        "title": "Studio Games: Abrir oficina"
+      }
+    ]
+  }
+}

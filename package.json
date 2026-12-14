@@ -1,0 +1,57 @@
+{
+  "name": "studio-games",
+  "version": "0.3.0",
+  "description": "Oficina modular independente de desenvolvimento de jogos",
+  "author": "Douglas Corrêa Cavasso",
+  "private": true,
+  "main": "desktop/main.cjs",
+  "scripts": {
+    "test": "node --test tests/core.test.cjs",
+    "start": "electron .",
+    "build:plugin": "node scripts/build-plugin.cjs",
+    "dist:win": "electron-builder --win nsis",
+    "dist:linux": "electron-builder --linux AppImage deb",
+    "dist:mac": "electron-builder --mac dmg"
+  },
+  "devDependencies": {
+    "electron": "^40.0.0",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "br.com.douglas.studiogames",
+    "productName": "Studio Games",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "desktop/**",
+      "src/**",
+      "assets/**",
+      "oficina.html",
+      "style.css",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "Studio-Games-Setup-${version}-${arch}.${ext}"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Development"
+    },
+    "mac": {
+      "target": "dmg",
+      "category": "public.app-category.developer-tools"
+    }
+  }
+}

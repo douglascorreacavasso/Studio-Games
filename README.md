@@ -1,0 +1,35 @@
+# Studio Games — Oficina universal de criação de jogos
+
+**Idealização: Douglas Corrêa Cavasso. Versão 0.3.0 • fundação independente.**
+
+Uma aplicação única, com ateliês independentes que trabalham no mesmo projeto. Construída do zero a partir da especificação Studio Games 0.2 e dos contratos e ideias de outros projetos, principalmente Studio XODÓ. Nenhum repositório original foi alterado.
+
+## Começar
+- Baixe o código ZIP pelo GitHub e extraia a pasta inteira.
+- Abra `oficina.html` ou `ABRIR_OFICINA.bat` no Windows. Não precisa de servidor ou internet para a oficina experimental.
+- A tela inicial usa o Vale das sentinelas, com terreno, cidadela, veículos, NPCs e uma bancada de gravidade.
+- Use a hierarquia para selecionar; arraste para orbitar; roda para zoom; Simular com WASD/setas ou botões de toque.
+- Exporte JSON para preservar o projeto. A simulação é descartada ao parar; desfazer/refazer preserva até 40 edições em memória.
+
+## Ateliês disponíveis (primeiro incremento)
+| Mesa | O que já existe |
+|---|---|
+| Mundos | território, composição, hierarquia, primitivas |
+| Ambientes | bioma, terreno procedural, céu, luz |
+| Itens e veículos | biblioteca inicial e grupos |
+| Componentes | geometria básica, XYZ, dimensões, cor e propriedades |
+| Personagens | perfil corporal simplificado e jogador |
+| NPCs | múltiplos atores, rotas e máquina de estados |
+| Regras | condições, transições ordenadas, console |
+| Animação | clipes de posição e rotação por entidade/grupo, pausa |
+| Gravidade | passo fixo, colisão AABB experimental, aceleração e restituição |
+| Estilos | dez gêneros, quatro câmeras, três cenas específicas |
+| Visualizador | inspeção isolada de uma peça |
+
+## Desenvolvimento
+`node --test tests/core.test.cjs` (sem dependências).
+`npm install` e `npm start` para candidato desktop. `npm run dist:win` gera candidato NSIS no Windows; `dist:linux` e `dist:mac` nas plataformas adequadas. Não há executável publicado nesta entrega.
+`npm run build:plugin` prepara vscode/web; abra a pasta vscode/ no VS Code e use F5 para desenvolver a extensão. Comando **Studio Games: Abrir oficina**.
+Os pacotes precisam de homologação nativa, assinatura, ícone de executável e política de atualização. Não publique como release estável até testar.
+
+Veja [arquitetura, fontes, fluxo e limites](docs/ARQUITETURA.md) e [testes](tests/core.test.cjs). A renderização WebGL e a interface real ainda precisam de homologação. Não é um substituto completo de Unity, Godot ou Blender, não possui rig ou editor de malha avançado. Os gêneros são configurações de projeto, não jogos completos.
