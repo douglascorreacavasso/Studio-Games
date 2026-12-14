@@ -1,0 +1,73 @@
+name: PBR complete library audit
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/pbr-complete.yml']
+permissions:
+  contents: read
+jobs:
+  materials:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: npm test
+      - run: pip install playwright pillow
+      - run: python -m playwright install --with-deps chromium
+      - name: Install all eight PBR materials
+        run: python scripts/texture_library.py --resolution 1
+      - name: Capture each material and its map dimensions
+        run: |
+          mkdir -p material-evidence
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from PIL import Image
+          from playwright.sync_api import sync_playwright
+          root=Path.cwd();results={}
+          with sync_playwright() as p:
+              b=p.chromium.launch(args=['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+              page=b.new_page(viewport={'width':1440,'height':1000});errors=[]
+              page.on('pageerror',lambda e:errors.append(str(e)))
+              page.goto((root/'oficina.html').as_uri())
+              def click(name):page.get_by_role('button',name=name,exact=True).click()
+              page.locator('[data-tab="env"]').click()
+              click('Abrir laboratório PBR (nova cena)')
+              page.locator('[data-tab="components"]').click()
+              page.locator('#tree').get_by_role('button',name='component · Parede lado-esq',exact=True).click()
+              for asset,name in page.evaluate('SGCore.textureCatalog').items():
+                  files=[f for f in (root/'assets'/'pbr'/asset/'1024').iterdir() if f.stem in ('albedo','normal','roughness','metallic','ao')]
+                  dimensions={}
+                  for f in files:
+                      with Image.open(f) as im:dimensions[f.stem]=im.size
+                  results[asset]={'name':name,'dimensions':dimensions}
+                  try:
+                      page.get_by_label('Biblioteca PBR',exact=True).select_option(asset)
+                      page.get_by_label('Arquivos PBR',exact=True).set_input_files([str(f) for f in files])
+                      click('Carregar mapas PBR')
+                      status=page.locator('#pbrLoadStatus[data-state=ready],#pbrLoadStatus[data-state=error]')
+                      status.wait_for(timeout=15000)
+                      assert status.get_attribute('data-state')=='ready',status.inner_text()
+                      click('Aplicar material');click('Focar seleção')
+                      page.wait_for_timeout(500);page.screenshot(path=f'material-evidence/{asset}.png')
+                      results[asset]['status']='success'
+                  except Exception as e:
+                      results[asset]['status']=str(e)
+                      page.screenshot(path=f'material-evidence/error-{asset}.png')
+                  Path('material-evidence/results.json').write_text(json.dumps(results,ensure_ascii=False,indent=2))
+              assert not errors,errors
+              assert all(x['status']=='success' for x in results.values()),results
+              b.close()
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: complete-pbr-evidence
+          path: material-evidence/
+          if-no-files-found: warn
