@@ -27,7 +27,7 @@ jobs:
       - run: npm test
       - run: pip install playwright
       - run: python -m playwright install --with-deps chromium
-      - run: git worktree add --detach "$RUNNER_TEMP/studio-before" e634274f7008ed510d5aa8efb8e47d568454f3f6
+      - run: git worktree add --detach "$RUNNER_TEMP/studio-before" 206d7d32579a541ed099d0fc8645b7707e68d728
       - run: python scripts/visual_compare.py --before "$RUNNER_TEMP/studio-before" --after . --out visual-report
       - uses: actions/upload-artifact@v4
         if: always()
