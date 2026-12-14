@@ -1,0 +1,73 @@
+name: PBR reference materials
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/pbr-reference.yml']
+permissions:
+  contents: read
+jobs:
+  reference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm test
+      - run: pip install playwright pillow
+      - run: python -m playwright install --with-deps chromium
+      - name: Download actual CC0 texture assets
+        run: python scripts/texture_library.py --resolution 1 --asset Bricks063 --asset Planks011 --asset PaintedMetal015
+      - name: Capture actual PBR before and after
+        run: |
+          mkdir -p pbr-evidence
+          python - <<'PY'
+          from pathlib import Path
+          from playwright.sync_api import sync_playwright
+          root=Path.cwd()
+          with sync_playwright() as p:
+              b=p.chromium.launch(args=['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+              page=b.new_page(viewport={'width':1440,'height':1000})
+              errors=[]
+              page.on('pageerror',lambda e:errors.append(str(e)))
+              page.goto((root/'oficina.html').as_uri())
+              page.locator('[data-tab="env"]').click()
+              page.get_by_role('button',name='Abrir laboratório PBR (nova cena)',exact=True).click()
+              page.locator('[data-tab="components"]').click()
+              page.get_by_role('button',name='Focar seleção',exact=True).click()
+              page.wait_for_timeout(800)
+              assert page.locator('#mode').inner_text()=='WebGL'
+              page.screenshot(path='pbr-evidence/01-antes-pedra.png')
+              for i,asset in enumerate(('Bricks063','Planks011','PaintedMetal015')):
+                  if i==1: page.locator('#tree button').filter(has_text='Tábua frontal 0').click()
+                  if i==2: page.locator('#tree button').filter(has_text='Painel metálico').click()
+                  page.get_by_label('Biblioteca PBR',exact=True).select_option(asset)
+                  folder=root/'assets'/'pbr'/asset/'1024'
+                  paths=[str(f) for f in folder.iterdir() if f.stem in ('albedo','normal','roughness','metallic','ao')]
+                  page.get_by_label('Arquivos PBR',exact=True).set_input_files(paths)
+                  page.get_by_role('button',name='Carregar mapas PBR',exact=True).click()
+                  page.get_by_text('Mapas ativos:',exact=False).wait_for()
+                  page.get_by_role('button',name='Aplicar material',exact=True).click()
+                  page.get_by_role('button',name='Focar seleção',exact=True).click()
+                  page.wait_for_timeout(500)
+                  page.screenshot(path=f'pbr-evidence/0{i+2}-{asset}.png')
+              page.get_by_role('button',name='Visão geral',exact=True).click()
+              page.wait_for_timeout(500)
+              page.screenshot(path='pbr-evidence/05-laboratorio.png')
+              assert not errors,errors
+              b.close()
+          PY
+      - name: Export editable reference scene
+        run: |
+          node -e 'const fs=require("fs"),S=require("./src/material-demo.js");fs.writeFileSync("pbr-evidence/demo.json",JSON.stringify(S.scene(),null,2));'
+          cp assets/pbr/Bricks063/1024/material.json pbr-evidence/stone-manifest.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pbr-reference-evidence
+          path: pbr-evidence/
+          if-no-files-found: warn
