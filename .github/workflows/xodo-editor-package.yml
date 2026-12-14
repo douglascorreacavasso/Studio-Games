@@ -1,0 +1,26 @@
+name: XODO - editor source for rebuild validation
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/xodo-editor-package.yml'
+permissions:
+  contents: read
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/upload-artifact@v4
+        with:
+          name: studio-games-editor-rebuild
+          path: |
+            oficina.html
+            style.css
+            src/
+            scripts/rebuild-xodo.cjs
+            package.json
+            README.md
+          if-no-files-found: error
