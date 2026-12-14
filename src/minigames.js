@@ -7,9 +7,9 @@ const rows=[
 const catalog=Object.freeze(rows.map((v,i)=>Object.freeze({id:i+1,name:v[0],genre:v[1],mode:v[2],layout:v[3],level:v[4]})));
 const assets=['Bricks063','Planks011','PaintedMetal015'],kinds=['stone','wood','metal'],colors=['#a79882','#986d47','#6f9299'];
 const instructions={collect:'Recolha todos os orbes.',exit:'Alcance o portal final.',ordered:'Passe pelos marcadores na ordem numérica.',targets:'Toque os alvos para desativá-los.',survive:'Evite o perseguidor até o tempo terminar.',escape:'Chegue ao portal sem ser alcançado.',delivery:'Pegue a carga amarela e leve ao portal.',timed:'Chegue ao portal antes do tempo acabar.'};
-function scene(id){const spec=catalog[id-1];if(!spec)throw Error('Mini-jogo inválido');const p=C.blank(spec.name);p.area=32;p.genre=spec.genre;p.camera='orbit';p.environment={biome:'flat',sky:['#415c72','#8298a2','#354857','#a6b8be','#525e71'][id%5],ground:['#5d6651','#92826d','#747b81','#657b62','#a5afb1'][id%5],light:1.2,fog:.12};Q.apply(p,spec.level);p.render.style=id%5===0?'painted':id%4===0?'arcade':'realistic';
+function scene(id){const spec=Number.isInteger(id)&&catalog[id-1];if(!spec)throw Error('Mini-jogo inválido');const p=C.blank(spec.name);p.area=32;p.genre=spec.genre;p.camera='orbit';p.environment={biome:'flat',sky:['#415c72','#8298a2','#354857','#a6b8be','#525e71'][id%5],ground:['#5d6651','#92826d','#747b81','#657b62','#a5afb1'][id%5],light:1.2,fog:.12};Q.apply(p,spec.level);p.render.style=id%5===0?'painted':id%4===0?'arcade':'realistic';
 function add(n,x,y,z,w,h,d,m=0,shape='box',extra={}){const e=C.entity(n,{position:[x,y,z],size:[w,h,d],shape,color:colors[m],surface:{kind:kinds[m],asset:assets[m],roughness:.72,metallic:m===2?.65:0,scale:.55},...extra});p.entities.push(e);return e;}
-const post=(x,z,i)=>add('estrutura-'+i,x,0,z,1.1,2+(i%3)*.5,1.1,i%3,i%2?'cylinder':'box');
+const post=(x,z,i)=>add('estrutura-'+i,x,0,z,.85+(id%4)*.12,1.6+((i+id)%5)*.4,.9,i%3,(i+id)%3===0?'cone':i%2?'cylinder':'box');
 const slab=(x,z,w,d,i)=>add('piso-'+i,x,-.09,z,w,.08,d,i%3,'slab',{role:'environment'});
 // Distinct layout construction families, each arranged with its own deterministic parameters.
 const l=spec.layout;
