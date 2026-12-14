@@ -1,0 +1,37 @@
+name: Visual comparison
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/visual-comparison.yml'
+      - 'src/**'
+      - 'style.css'
+      - 'oficina.html'
+      - 'scripts/visual_compare.py'
+permissions:
+  contents: read
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm test
+      - run: pip install playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: git worktree add --detach "$RUNNER_TEMP/studio-before" e634274f7008ed510d5aa8efb8e47d568454f3f6
+      - run: python scripts/visual_compare.py --before "$RUNNER_TEMP/studio-before" --after . --out visual-report
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: studio-games-before-after
+          path: visual-report/
+          if-no-files-found: warn
