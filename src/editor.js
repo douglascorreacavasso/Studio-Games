@@ -9,7 +9,7 @@ function log(t){notes.push(String(t));notes=notes.slice(-9);$('log').textContent
 function report(e){log('ERRO: '+e.message)}
 let moving=false,transformDrag=null,preview=null,axisHandles=[];const gizmo=$('gizmo'),gctx=gizmo.getContext('2d');
 function edit(fn){if(sim){log('Pare a simulação antes de editar.');return}try{store.edit(fn);refresh()}catch(e){report(e)}}
-function field(host,label,value,kind='text',opts=[]){let l=mk('label',label),e=mk(kind==='select'?'select':kind==='textarea'?'textarea':'input');if(kind==='select'){for(let o of opts){let q=mk('option',o);q.value=o;e.append(q)}}else if(kind!=='textarea'){e.type=kind;if(kind==='number')e.step='any'}e.value=value;l.append(e);host.append(l);return e}
+function field(host,label,value,kind='text',opts=[]){let l=mk('label',label),e=mk(kind==='select'?'select':kind==='textarea'?'textarea':'input');if(kind==='select'){for(let o of opts){let q=mk('option',o);q.value=o;e.append(q)}}else if(kind!=='textarea'){e.type=kind;if(kind==='number')e.step='any'}e.value=value;e.setAttribute('aria-label',label);l.append(e);host.append(l);return e}
 function button(host,label,fn){let b=mk('button',label);b.onclick=()=>{try{fn()}catch(e){report(e)}};host.append(b);return b}
 function vector(host,label,v){let f=mk('fieldset'),g=mk('div');g.className='row';f.append(mk('legend',label),g);let a=v.map((x,i)=>field(g,['X','Y','Z'][i],x,'number'));host.append(f);return ()=>a.map(e=>e.value.trim()===''?NaN:Number(e.value))}
 function num(e){return e.value.trim()===''?NaN:Number(e.value)}
