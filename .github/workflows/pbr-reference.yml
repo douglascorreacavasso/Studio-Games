@@ -34,13 +34,14 @@ jobs:
               page=b.new_page(viewport={'width':1440,'height':1000})
               errors=[]
               page.on('pageerror',lambda e:errors.append(str(e)))
+              page.on('console',lambda msg:print('BROWSER',msg.type,msg.text,flush=True) if msg.type in ('warning','error') else None)
               page.goto((root/'oficina.html').as_uri())
               page.locator('[data-tab="env"]').click()
               page.get_by_role('button',name='Abrir laboratório PBR (nova cena)',exact=True).click()
               page.locator('[data-tab="components"]').click()
               page.get_by_role('button',name='Focar seleção',exact=True).click()
               page.wait_for_timeout(800)
-              assert page.locator('#mode').inner_text()=='WebGL'
+              assert page.locator('#mode').inner_text()=='WebGL',page.locator('#mode').inner_text()
               page.screenshot(path='pbr-evidence/01-antes-pedra.png')
               for i,asset in enumerate(('Bricks063','Planks011','PaintedMetal015')):
                   if i==1: page.locator('#tree button').filter(has_text='Tábua frontal 0').click()
@@ -69,5 +70,7 @@ jobs:
         if: always()
         with:
           name: pbr-reference-evidence
-          path: pbr-evidence/
+          path: |
+            pbr-evidence/
+            assets/pbr/
           if-no-files-found: warn
