@@ -22,8 +22,9 @@ with sync_playwright() as p:
             page.screenshot(path=str(out/f'{label}-{viewport}-inicio.png'),full_page=True)
             page.goto((root.resolve()/'oficina.html').as_uri())
             page.locator('[data-tab="world"]').wait_for()
-            assert page.locator('[data-tab]').count()==13
-            for tab in tabs:
+            available=page.locator('[data-tab]').evaluate_all('(els)=>els.map(e=>e.dataset.tab)')
+            assert set(tabs)<=set(available)
+            for tab in available:
                 page.locator(f'[data-tab="{tab}"]').click()
                 page.wait_for_timeout(150)
                 title=page.locator('#title').inner_text()
@@ -38,7 +39,7 @@ with sync_playwright() as p:
                 page.locator('#atelierSearch').fill('gravidade')
                 assert page.locator('[data-tab]').count()==1
                 page.locator('#atelierSearch').fill('')
-                assert page.locator('[data-tab]').count()==13
+                assert page.locator('[data-tab]').count()==len(available)
                 page.locator('[data-tab="world"]').click()
                 page.locator('#atelierHelp summary').click()
                 assert page.locator('#atelierHelp').get_attribute('open') is not None
@@ -78,12 +79,12 @@ with sync_playwright() as p:
 parts=['<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Studio Games — antes/depois</title><style>body{background:#101a23;color:#eee;font:16px system-ui;margin:24px}section{margin:24px 0}div{display:grid;grid-template-columns:1fr 1fr;gap:12px}img{width:100%;height:auto}a{color:#70e5db}figure{margin:0}figcaption{padding:8px}</style><h1>Studio Games — capturas reais antes/depois</h1>']
 for viewport in ['desktop','mobile']:
     parts.append(f'<h2>{viewport}</h2>')
-    for tab in ['inicio']+tabs:
+    for tab in ['inicio']+list(dict.fromkeys(x['tab'] for x in results if x['viewport']==viewport)):
         name=next((x['title'] for x in results if x['tab']==tab),'Página inicial')
         parts.append(f'<section><h3>{html.escape(name)}</h3><div>')
         for label in ['antes','depois']:
             f=f'{label}-{viewport}-{tab}.png'
-            parts.append(f'<figure><figcaption>{label}</figcaption><a href="{f}"><img loading="lazy" src="{f}" alt="{label} — {html.escape(name)}"></a></figure>')
+            parts.append(f'<figure><figcaption>{label}</figcaption><a href="{f}"><img loading="lazy" src="{f}" alt="{label} — {html.escape(name)}"></a></figure>' if (out/f).is_file() else f'<figure><figcaption>{label} — bancada ainda inexistente</figcaption></figure>')
         parts.append('</div></section>')
 parts.append('</html>')
 (out/'index.html').write_text(''.join(parts),encoding='utf8')
