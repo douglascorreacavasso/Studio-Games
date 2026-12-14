@@ -40,5 +40,11 @@ function sculpt(m,index,mode,radius,strength){
  throw Error('Pincel bloqueado para preservar as faces');}
 function worldVertices(e){const a=e.rotationY*Math.PI/180,c=Math.cos(a),s=Math.sin(a);return e.mesh.vertices.map(v=>{const [x,y,z]=v.map((n,i)=>n*e.size[i]);return [e.position[0]+c*x+s*z,e.position[1]+y,e.position[2]-s*x+c*z];});}
 function pickVertex(points,x,y,tolerance=12){let best=null;for(let i=0;i<points.length;i++){const q=points[i];if(!q.every(Number.isFinite)||q[2]<=.1)continue;const d=Math.hypot(q[0]-x,q[1]-y);if(d>tolerance)continue;if(!best||d<best.d-2||(Math.abs(d-best.d)<=2&&q[2]<best.depth))best={index:i,d,depth:q[2]};}return best?.index??null;}
-const api={box,subdivide,moveVertex,stone,topology,sculpt,worldVertices,pickVertex};if(typeof module!=='undefined')module.exports=api;else root.SGMesh=api;
+// One stroke is sampled at bounded screen-space intervals, independent of frame rate.
+function strokeSamples(from,to,spacing=10,limit=16){
+ if(!Array.isArray(from)||!Array.isArray(to)||from.length!==2||to.length!==2||![...from,...to,spacing].every(Number.isFinite)||spacing<=0||!Number.isInteger(limit)||limit<1||limit>64)throw Error('Traçado inválido');
+ const dx=to[0]-from[0],dy=to[1]-from[1],d=Math.hypot(dx,dy),n=Math.min(limit,Math.floor(d/spacing));if(!n)return [];
+ return Array.from({length:n},(_,i)=>{const t=(i+1)*spacing/d;return [from[0]+dx*t,from[1]+dy*t];});
+}
+const api={box,subdivide,moveVertex,stone,topology,sculpt,worldVertices,pickVertex,strokeSamples};if(typeof module!=='undefined')module.exports=api;else root.SGMesh=api;
 })(globalThis);
