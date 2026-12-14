@@ -22,5 +22,27 @@ for(let z=-4;z<=8;z+=4)for(let i=0;i<9;i++){
 for(let i=0;i<4;i++)add('Tábua '+i,[-1.35,i*.24,-1],[.9,.22,.8],'Planks011','wood',1);
 add('Painel oxidado',[1.65,.15,3],[.12,1.5,1.2],'PaintedMetal015','metal',1);
 return C.validate(p);}
-const api={scene,corridor};if(typeof module!=='undefined')module.exports=api;else root.SGMaterialDemo=api;
+// A masonry reference built from individual editable stones, not a flat textured plane.
+function masonry(seed=17,wear=.75){
+ const M=typeof module!=='undefined'?require('./mesh.js'):root.SGMesh;
+ if(!Number.isInteger(seed)||seed<0||seed>2147483000||!Number.isFinite(wear)||wear<0||wear>1)throw Error('Receita de alvenaria inválida');
+ const p=C.blank('Alvenaria — pedras individuais');p.area=14;p.render={style:'realistic',quality:'high',level:7};p.environment.sky='#849bad';p.environment.ground='#77746a';
+ const add=(id,position,size,extra)=>p.entities.push(C.entity(id,{position,size,...extra}));
+ let serial=0;
+ function segment(left,right,row){
+  const height=.46,y=row*height,w=right-left;
+  const count=Math.max(1,Math.round(w/(.70+(row%2)*.13)));
+  let cuts=[left];for(let i=1;i<count;i++){const shift=Math.sin(seed*.19+row*3.17+i*7.37)*.13;cuts.push(left+w*i/count+shift);}cuts.push(right);
+  add('argamassa-'+row+'-'+left,[ (left+right)/2,y,-.13],[w,height,.23],{color:'#4b4941',surface:{kind:'solid',roughness:1,metallic:0,scale:1}});
+  for(let i=0;i<count;i++){
+   const x=(cuts[i]+cuts[i+1])/2,stoneSeed=seed+serial++,depth=.48+Math.sin(stoneSeed*2.17)*.065;
+   add('pedra-'+stoneSeed,[x,y+.009,.04],[cuts[i+1]-cuts[i]-.018,height-.018,depth],{color:['#9b9588','#817d71','#a9a292','#77786e'][stoneSeed%4],mesh:M.stone(stoneSeed,wear),surface:{kind:'stone',asset:'Rock030',roughness:.88,metallic:0,scale:1.4,...(row<2||stoneSeed%5===0?{layer:{asset:'Ground037',amount:row<2?.85:.4,scale:1.5,metallic:0}}:{})}});
+  }
+ }
+ for(let row=0;row<8;row++){if(row>=2&&row<=4){segment(-3,-.7,row);segment(.7,3,row);}else segment(-3,3,row);}
+ add('peitoril',[0,.83,.09],[1.53,.10,.72],{color:'#8f8979',mesh:M.stone(seed+500,wear*.45),surface:{kind:'stone',asset:'Rock030',roughness:.8,metallic:0,scale:1}});
+ add('pavimento',[0,-.09,0],[8,.08,5],{color:'#68675d',role:'environment',surface:{kind:'stone',asset:'Bricks063',roughness:.9,metallic:0,scale:.7}});
+ return C.validate(p);
+}
+const api={scene,corridor,masonry};if(typeof module!=='undefined')module.exports=api;else root.SGMaterialDemo=api;
 })(globalThis);
