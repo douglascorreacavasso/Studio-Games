@@ -15,7 +15,7 @@ function vector(host,label,v){let f=mk('fieldset'),g=mk('div');g.className='row'
 function num(e){return e.value.trim()===''?NaN:Number(e.value)}
 function id(prefix){return prefix+'-'+Date.now()+'-'+(++seq)}
 function entityForm(host,p,e){if(!e){host.append(mk('p','Selecione uma entidade na hierarquia.'));return}let name=field(host,'Nome',e.name),shape=field(host,'Forma',e.shape,'select',C.types),role=field(host,'Categoria',e.role,'select',C.roles),pos=vector(host,'Posição',e.position),size=vector(host,'Dimensões',e.size),rot=field(host,'Rotação Y (°)',e.rotationY,'number'),col=field(host,'Cor',e.color,'color'),body=field(host,'Corpo',e.body,'select',['static','dynamic','kinematic']),mass=field(host,'Massa',e.mass,'number'),fr=field(host,'Atrito',e.friction,'number'),res=field(host,'Restituição',e.restitution,'number');button(host,'Aplicar propriedades',()=>edit(q=>Object.assign(q.entities.find(x=>x.id===e.id),{name:name.value,shape:shape.value,role:role.value,position:pos(),size:size(),rotationY:num(rot),color:col.value,body:body.value,mass:num(mass),friction:num(fr),restitution:num(res)})));const surf=e.surface||{kind:'auto',roughness:.65,metallic:0,scale:4},material=field(host,'Material da superfície',surf.kind,'select',C.materials),rough=field(host,'Rugosidade PBR (Blender)',surf.roughness,'number'),metal=field(host,'Metalicidade PBR (Blender)',surf.metallic,'number'),tex=field(host,'Escala da textura',surf.scale,'number');
- const asset=field(host,'Biblioteca PBR (Blender)',surf.asset||'','select',['',...Object.keys(C.textureCatalog)]);
+ const asset=field(host,'Biblioteca PBR',surf.asset||'','select',['',...Object.keys(C.textureCatalog)]);
  for(const o of asset.options)o.textContent=o.value?C.textureCatalog[o.value]+' · '+o.value:'Procedural (sem arquivo)';
  button(host,'Aplicar material',()=>edit(q=>{const surface={kind:material.value,roughness:num(rough),metallic:num(metal),scale:num(tex)};if(asset.value)surface.asset=asset.value;q.entities.find(x=>x.id===e.id).surface=surface;}));
  const mapFiles=mk('input');mapFiles.type='file';mapFiles.multiple=true;mapFiles.accept='.png,.jpg,.jpeg,.webp';mapFiles.setAttribute('aria-label','Arquivos PBR');host.append(mapFiles);
@@ -53,6 +53,7 @@ if(active==='workspace'){
 }
 else if(active==='world'){let n=field(host,'Nome do mundo',p.name),area=field(host,'Lado do território',p.area,'number');button(host,'Aplicar mundo',()=>edit(q=>{q.name=n.value;q.area=num(area)}));button(host,'Adicionar bloco',()=>{let k=id('bloco');edit(q=>q.entities.push(C.entity(k)));selected=k;refresh()});host.append(mk('p',p.entities.length+' entidades · '+p.actors.length+' atores'));entityForm(host,p,e)}
 else if(active==='env'){
+ button(host,'Abrir laboratório PBR (nova cena)',()=>{if(sim)throw Error('Pare a simulação');const k=id('pbr');store.addLevel(k,SGMaterialDemo.scene());selected=store.get().entities[0]?.id;refresh();});
  const render=p.render||{style:'flat',quality:'low'};
  const style=field(host,'Estilo artístico',render.style,'select',C.renderStyles),quality=field(host,'Qualidade gráfica',render.quality,'select',C.renderQualities);
  for(const o of style.options)o.textContent=({flat:'Básico / low-poly',arcade:'Arcade / toon',painted:'Pintura estilizada',realistic:'Realismo procedural'})[o.value];
