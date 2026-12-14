@@ -13,8 +13,8 @@ const post=(x,z,i)=>add('estrutura-'+i,x,0,z,1.1,2+(i%3)*.5,1.1,i%3,i%2?'cylinde
 const slab=(x,z,w,d,i)=>add('piso-'+i,x,-.09,z,w,.08,d,i%3,'slab',{role:'environment'});
 // Distinct layout construction families, each arranged with its own deterministic parameters.
 const l=spec.layout;
-if(['maze','castle','mine','ruins','temple'].includes(l)){for(let i=0;i<8;i++){const z=-11+i*3;add('muro-'+i,(i%2?1:-1)*(l==='maze'?2.4:5.8),0,z,l==='maze'?4:1.2,2.4,1,i%3);post(-8,z,i+10);post(8,z,i+20);}}
-else if(['track','slalom','oval','bridge','dock'].includes(l)){for(let i=0;i<10;i++){const z=-13+i*2.8,x=l==='oval'?Math.sin(i*.6)*3:0;slab(x,z,8,2.8,i);post(x-5,z,i);post(x+5,z,i+10);if(l==='slalom')post(i%2?2:-2,z,i+30);}}
+if(['maze','castle','mine','ruins','temple'].includes(l)){for(let i=0;i<8;i++){const z=-11+i*3;add('muro-'+i,(i%2?1:-1)*(l==='maze'?2.4:5.8),0,z,l==='maze'?2.8:1.2,2.4,1,i%3);post(-8,z,i+10);post(8,z,i+20);}}
+else if(['track','slalom','oval','bridge','dock'].includes(l)){for(let i=0;i<10;i++){const z=-13+i*2.8,x=l==='oval'?Math.sin(i*.6)*3:0;slab(x,z,8,2.8,i);post(x-5,z,i);post(x+5,z,i+10);if(l==='slalom')post(i%2?2.6:-2.6,z,i+30);}}
 else if(['forest','garden','grove','island','desert','snow'].includes(l)){for(let i=0;i<16;i++){const a=i*2.399+id*.3,r=7+(i%4)*1.4,x=Math.cos(a)*r,z=Math.sin(a)*r;post(x,z,i);add('copa-'+i,x,2,z,2.1,2.5,2.1,i%3,l==='desert'?'sphere':'cone',{role:'environment'});}}
 else if(['town','village','fort','factory','cargo','station','base','hangar','orbit'].includes(l)){for(let i=0;i<8;i++){const x=i%2?7:-7,z=-10+Math.floor(i/2)*6;add('edificio-'+i,x,0,z,3.8,2.6+i%3,4,i%3);add('teto-'+i,x,2.6+i%3,z,4.2,.35,4.3,(i+1)%3);post(x*.6,z,i+20);}}
 else{for(let i=0;i<12;i++){const a=i*Math.PI/6,r=8+(id%3);post(Math.cos(a)*r,Math.sin(a)*r,i);slab(Math.cos(a)*5,Math.sin(a)*5,2,2,i);}}
@@ -23,8 +23,8 @@ const marker=(name,x,z,color,shape='sphere')=>add(name,x,.08,z,.65,.65,.65,0,sha
 add('player',0,0,10,.65,1.45,.65,1,'box',{surface:undefined,color:'#f4e5aa',role:'character',body:'kinematic'});
 p.actors.push({id:'player',kind:'player',speed:5,initial:'idle',home:[0,0,10],route:[[0,0,10]],rules:[]});
 const mode=spec.mode,targets=[];
-if(['collect','targets','ordered'].includes(mode)){for(let i=0;i<4+(id%3);i++){let x=mode==='ordered'?(i%2?2:-2):((i*5+id)%9)-4,z=7-i*3;let k='objetivo-'+(i+1);marker(k,x,z,mode==='targets'?'#ff7270':mode==='ordered'?'#57d5ff':'#ffd65b');targets.push(k);}}
-else if(mode==='delivery'){marker('carga',-2,4,'#ffd65b','box');targets.push('carga');}
+if(['collect','targets','ordered'].includes(mode)){for(let i=0;i<4+(id%3);i++){let x=mode==='ordered'?(i%2?.7:-.7):((i*5+id)%3-1)*.65,z=7-i*3;let k='objetivo-'+(i+1);marker(k,x,z,mode==='targets'?'#ff7270':mode==='ordered'?'#57d5ff':'#ffd65b');targets.push(k);}}
+else if(mode==='delivery'){marker('carga',0,4,'#ffd65b','box');targets.push('carga');}
 if(['exit','escape','timed','delivery'].includes(mode)){marker('portal',0,-11,'#64ffa8','cylinder');targets.push('portal');}
 if(['survive','escape'].includes(mode)){add('perseguidor',0,0,-7,.8,1.55,.8,2,'box',{surface:undefined,color:'#f05e66',role:'npc',body:'kinematic'});p.actors.push({id:'perseguidor',kind:'npc',speed:2.2,initial:'follow',home:[0,0,-7],route:[[0,0,-7]],rules:[]});}
 p.challenge={mode,targets,seconds:mode==='survive'?12:mode==='timed'?25:90,description:instructions[mode],id};return C.validate(p);}
