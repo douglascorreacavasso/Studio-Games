@@ -1,0 +1,41 @@
+name: Blender bridge smoke test
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/blender-bridge.yml','scripts/blender_bridge.py']
+permissions:
+  contents: read
+jobs:
+  blender:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install "bpy==4.3.0"
+      - name: Export and render real scene
+        run: |
+          mkdir -p blender-evidence
+          node -e 'const fs=require("fs"),S=require("./src/scenes.js");let p=S.scene("rpg");p.render={style:"realistic",quality:"high"};fs.writeFileSync("blender-evidence/demo.json",JSON.stringify(p));'
+          python scripts/blender_bridge.py -- blender-evidence/demo.json blender-evidence/demo.blend --rig --physics --render blender-evidence/demo.png
+          python - <<'PY'
+          import bpy
+          bpy.ops.wm.open_mainfile(filepath='blender-evidence/demo.blend')
+          assert bpy.context.scene.render.engine=='BLENDER_EEVEE_NEXT'
+          assert len([o for o in bpy.data.objects if o.type=='ARMATURE'])==3
+          assert all(len(o.data.bones)==16 for o in bpy.data.objects if o.type=='ARMATURE')
+          assert any(o.rigid_body and o.rigid_body.type=='ACTIVE' for o in bpy.data.objects)
+          assert any(m.use_nodes and any(n.type=='BUMP' for n in m.node_tree.nodes) for m in bpy.data.materials)
+          print('Verified armatures, rigid bodies and actual procedural shader nodes')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: blender-bridge-evidence
+          path: blender-evidence/
+          if-no-files-found: warn
