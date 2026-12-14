@@ -2,13 +2,14 @@
 Run: blender -b --python scripts/blender_bridge.py -- project.json output.blend [--render image.png] [--rig] [--physics]
 No scripts or paths from project JSON are executed. Coordinate conversion: Y-up -> Z-up.
 """
-import argparse, json, math, sys
+import argparse, json, math, sys, re
 from pathlib import Path
 import bpy
 from mathutils import Vector
 ap=argparse.ArgumentParser()
 ap.add_argument('project',type=Path);ap.add_argument('output',type=Path)
 ap.add_argument('--level');ap.add_argument('--render',type=Path);ap.add_argument('--rig',action='store_true');ap.add_argument('--physics',action='store_true')
+ap.add_argument('--texture-root',type=Path,default=Path(__file__).resolve().parent.parent/'assets'/'pbr');ap.add_argument('--strict-textures',action='store_true');ap.add_argument('--texture-resolution',type=int,choices=[1024,2048,4096]);ap.add_argument('--closeup',action='store_true');ap.add_argument('--test-resolution',type=int,choices=[640,960,1280]);
 a=ap.parse_args(sys.argv[sys.argv.index('--')+1:])
 if a.project.stat().st_size>15_000_000: raise ValueError('Arquivo excessivo')
 raw=json.loads(a.project.read_text(encoding='utf8'))
@@ -17,6 +18,7 @@ if p['schema']!='studio.games/1' or len(p['entities'])>2000: raise ValueError('C
 style=p.get('render',{}).get('style','flat')
 quality=p.get('render',{}).get('quality','low')
 res,samples={'low':(720,16),'medium':(1080,32),'high':(1440,64),'ultra':(2160,128),'cinema':(3840,256)}[quality]
+if a.test_resolution:res=a.test_resolution
 if style not in ('flat','arcade','painted','realistic'): raise ValueError('Estilo inválido')
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc=bpy.context.scene
@@ -29,13 +31,65 @@ sc.gravity=xyz(p['gravity']);sc.render.fps=30
 sc.world=bpy.data.worlds.new('Atmosfera');sc.world.use_nodes=True
 sc.world.node_tree.nodes['Background'].inputs['Color'].default_value=(*rgb(p['environment']['sky']),1)
 sc.world.node_tree.nodes['Background'].inputs['Strength'].default_value=.6
+texture_cache={}
+def image_map(asset,channel,path):
+    key=(asset,channel,str(path))
+    if key not in texture_cache:
+        img=bpy.data.images.load(str(path),check_existing=True)
+        img.colorspace_settings.name='sRGB' if channel=='albedo' else 'Non-Color'
+        img.pack();texture_cache[key]=img
+    return texture_cache[key]
+def resolve_pack(asset):
+    if not re.fullmatch(r'[A-Za-z0-9]{1,40}',asset):raise ValueError('ID de textura inválido')
+    preferred=a.texture_resolution or (4096 if quality in ('ultra','cinema') else 2048 if quality=='high' else 1024)
+    order=[preferred]+[v for v in (2048,1024,4096) if v!=preferred]
+    for size in order:
+        if a.strict_textures and size!=preferred:continue
+        d=a.texture_root/asset/str(size);f=d/'material.json'
+        if not f.is_file():continue
+        pack=json.loads(f.read_text(encoding='utf8'));maps=pack['maps']
+        if pack.get('id')!=asset or pack.get('resolution')!=size:raise ValueError('Manifesto incompatível: '+asset)
+        if not {'albedo','normal','roughness'}<=maps.keys():raise ValueError('PBR incompleto: '+asset)
+        result={}
+        for key,file in maps.items():
+            if not re.fullmatch(r'[a-z_]+\.(png|jpg|jpeg)',file):raise ValueError('Nome de mapa inválido')
+            path=(d/file).resolve()
+            if path.parent!=d.resolve() or not path.is_file():raise ValueError('Mapa ausente: '+str(path))
+            result[key]=path
+        return result
+    if a.strict_textures:raise FileNotFoundError('Textura não instalada: '+asset+' / '+str(preferred))
+    print('AVISO: textura ausente; usando material procedural:',asset,flush=True)
+    return None
+def add_pbr(m,bs,surface,asset,maps):
+    n=m.node_tree.nodes;l=m.node_tree.links
+    coord=n.new('ShaderNodeTexCoord');coord.label='UV da malha'
+    mapping=n.new('ShaderNodeMapping');mapping.inputs['Scale'].default_value=(surface.get('scale',1),)*3;l.new(coord.outputs['UV'],mapping.inputs['Vector'])
+    nodes={}
+    for channel,path in maps.items():
+        if channel not in ('albedo','normal','roughness','metallic','ao','height','opacity'):continue
+        tex=n.new('ShaderNodeTexImage');tex.label=channel;tex.image=image_map(asset,channel,path);tex.extension='REPEAT';l.new(mapping.outputs['Vector'],tex.inputs['Vector']);nodes[channel]=tex
+    l.new(nodes['albedo'].outputs['Color'],bs.inputs['Base Color'])
+    l.new(nodes['roughness'].outputs['Color'],bs.inputs['Roughness'])
+    if 'metallic' in nodes:l.new(nodes['metallic'].outputs['Color'],bs.inputs['Metallic'])
+    normal=n.new('ShaderNodeNormalMap');normal.space='TANGENT';normal.inputs['Strength'].default_value=1;l.new(nodes['normal'].outputs['Color'],normal.inputs['Color'])
+    if 'height' in nodes:
+        bump=n.new('ShaderNodeBump');bump.inputs['Distance'].default_value=.035;bump.inputs['Strength'].default_value=.4
+        l.new(nodes['height'].outputs['Color'],bump.inputs['Height']);l.new(normal.outputs['Normal'],bump.inputs['Normal']);l.new(bump.outputs['Normal'],bs.inputs['Normal'])
+    else:l.new(normal.outputs['Normal'],bs.inputs['Normal'])
+    # AO is retained in the material as a separate map, not baked into the albedo.
+    # Physical render already accounts for occlusion; use the AO map for game export.
+    if 'opacity' in nodes:l.new(nodes['opacity'].outputs['Color'],bs.inputs['Alpha'])
+    m['studio_asset']=asset;m['studio_channels']=','.join(nodes.keys())
+    m['studio_mapping']='UV'
 def material(name,color,surface):
     m=bpy.data.materials.new(name);m.use_nodes=True
     n=m.node_tree.nodes;l=m.node_tree.links;bs=n.get('Principled BSDF');c=rgb(color)
     bs.inputs['Base Color'].default_value=(*c,1);bs.inputs['Roughness'].default_value=surface.get('roughness',.65)
     bs.inputs['Metallic'].default_value=surface.get('metallic',0)
     kind=surface.get('kind','stone')
-    if style in ('painted','realistic') and kind!='solid':
+    asset=surface.get('asset');maps=resolve_pack(asset) if asset else None
+    if maps:add_pbr(m,bs,surface,asset,maps)
+    elif style in ('painted','realistic') and kind!='solid':
         tex=n.new('ShaderNodeTexNoise');tex.inputs['Scale'].default_value=surface.get('scale',4);tex.inputs['Detail'].default_value=2 if style=='painted' else 5
         coord=n.new('ShaderNodeTexCoord');mapping=n.new('ShaderNodeVectorMath');mapping.operation='MULTIPLY'
         mapping.inputs[1].default_value=(7,.4,1) if kind=='wood' else (1,1,1)
@@ -63,6 +117,9 @@ for e in p['entities']:
     bpy.context.view_layer.objects.active=o;bpy.ops.object.select_all(action='DESELECT');o.select_set(True);bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
     surface=dict(e.get('surface',{}))
     if surface.get('kind','auto')=='auto':surface['kind']='wood' if e['role']=='environment' else 'metal' if e['role']=='item' else 'fabric' if e['role'] in ('character','npc') else 'stone'
+    if surface.get('asset'):
+        # Reproject imported primitives after applying scale, so texel scale follows actual geometry.
+        bpy.ops.object.mode_set(mode='EDIT');bpy.ops.mesh.select_all(action='SELECT');bpy.ops.uv.cube_project(cube_size=2.0);bpy.ops.object.mode_set(mode='OBJECT')
     o.data.materials.append(material(o.name,e['color'],surface))
     if shape in ('sphere','cylinder','cone'):
         for poly in o.data.polygons:poly.use_smooth=len(poly.vertices)<=4
@@ -101,7 +158,7 @@ if a.rig:
             bone('thigh.'+side,(k*.09,0,.48),(k*.1,-.015,.26),'pelvis');bone('shin.'+side,(k*.1,-.015,.26),(k*.1,0,.05),'thigh.'+side);bone('foot.'+side,(k*.1,0,.05),(k*.1,-.09,.03),'shin.'+side)
         bpy.ops.object.mode_set(mode='OBJECT')
 sc.frame_set(1)
-bpy.ops.object.camera_add(location=(area*.72,-area*.84,area*.65));cam=bpy.context.object;cam.rotation_euler=(Vector((0,0,1))-cam.location).to_track_quat('-Z','Y').to_euler();cam.data.lens=45;sc.camera=cam
+bpy.ops.object.camera_add(location=(area*.72,-area*.84,area*.65) if not a.closeup else (5,-9,3.6));cam=bpy.context.object;cam.rotation_euler=(Vector((0,0,1.8 if a.closeup else 1))-cam.location).to_track_quat('-Z','Y').to_euler();cam.data.lens=42 if a.closeup else 45;sc.camera=cam
 for name,loc,power,size in [('Principal',(area*.2,-area*.3,area*.75),area*area*18,area*.4),('Preenchimento',(-area*.4,area*.15,area*.4),area*area*8,area*.5)]:
     bpy.ops.object.light_add(type='AREA',location=loc);o=bpy.context.object;o.name=name;o.data.energy=power;o.data.shape='DISK';o.data.size=size;o.rotation_euler=(-o.location).to_track_quat('-Z','Y').to_euler()
 a.output.parent.mkdir(parents=True,exist_ok=True);bpy.ops.wm.save_as_mainfile(filepath=str(a.output.resolve()))
