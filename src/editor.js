@@ -62,12 +62,17 @@ else if(active==='quality'){
  const level=p.render?.level??5,choice=field(host,'Nível de malha e material',String(level),'select',Q.recipes.map(r=>String(r.level)));
  for(const o of choice.options)o.textContent=o.value+' — '+Q.recipe(Number(o.value)).name;
  const card=mk('div');card.className='quality-recipe';host.append(card);
- function describe(){const n=Number(choice.value),r=Q.recipe(n),b=Q.budget(n);card.replaceChildren(mk('h3','Nível '+n+' · '+r.name),mk('p',r.example),mk('p',r.tools),mk('p','Resolução-alvo: '+(r.texture?r.texture+' px':'sem mapas')+' · prévia até '+b.previewCap+' px por mapa.'));card.append(mk('p',n>=6?'Nível avançado: prévia WebGL limitada ao PBR básico. Consulte a ponte Blender e os recursos pendentes.':'Prévia no editor; mapas precisam estar carregados.'));}
+ function describe(){const n=Number(choice.value),r=Q.recipe(n),b=Q.budget(n);card.replaceChildren(mk('h3','Nível '+n+' · '+r.name),mk('p',r.example),mk('p',r.tools),mk('p','Resolução-alvo: '+(r.texture?r.texture+' px':'sem mapas')+' · prévia até '+b.previewCap+' px por mapa.'));card.append(mk('p',n>=6?'Nível avançado: WebGL suporta PBR em duas camadas a partir do nível 7. Deslocamento físico e câmera cinematográfica dependem do Blender.':'Prévia no editor; mapas precisam estar carregados.'));}
  choice.onchange=describe;describe();
  button(host,'Aplicar nível gráfico',()=>edit(q=>Q.apply(q,Number(choice.value))));
  button(host,'Criar exemplo comparável (nova cena)',()=>{if(sim)throw Error('Pare a simulação');const scene=Q.apply(SGMaterialDemo.corridor(),Number(choice.value));store.addLevel(id('quality'),scene);selected=scene.entities[0]?.id;refresh();Object.assign(view,{target:[0,1.65,2],yaw:Math.PI,pitch:0,distance:9,zoom:1});});
  host.append(mk('p','Nível ativo: '+level+' · estilo artístico independente em Ambientes. Alterar nível não destrói materiais nem geometria.'));
  if(level>=4){
+  host.append(mk('h3','Construção de alvenaria'));
+  const seed=field(host,'Semente da geometria',17,'number'),wear=field(host,'Irregularidade da pedra (0–1)',.75,'number');
+  button(host,'Criar parede de pedras (nova cena)',()=>{if(sim)throw Error('Pare a simulação');const scene=SGMaterialDemo.masonry(num(seed),num(wear));store.addLevel(id('masonry'),scene);selected=scene.entities.find(x=>x.id.startsWith('pedra-'))?.id;refresh();Object.assign(view,{target:[0,1.85,0],yaw:.12,pitch:.08,distance:8,zoom:1});});
+  if(e&&['box','slab'].includes(e.shape)&&!p.actors.some(a=>a.id===e.id))button(host,'Transformar peça em pedra irregular',()=>{if(e.mesh&&!confirm('Substituir a topologia desta peça? É possível desfazer.'))return;edit(q=>{q.entities.find(x=>x.id===e.id).mesh=M.stone(num(seed),num(wear));});});
+  host.append(mk('p','Cada pedra é uma malha fechada e editável. A parede contém uma janela sem preenchimento e argamassa atrás das juntas. Carregue Rock030 e Ground037 para visualizar as camadas reais.'));
   host.append(mk('h3','Edição de topologia'));
   if(!e)host.append(mk('p','Selecione uma caixa ou laje na hierarquia.'));
   else if(!e.mesh){
