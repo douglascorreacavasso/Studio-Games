@@ -4,7 +4,7 @@ const rows=[
 ['Diffuse leve','low',256,'Imagem de cor sem normal map.','Albedo, UV planar e filtragem'],
 ['Tilável e iluminação','medium',512,'Repetição de textura e luz básica.','Tiling, mipmaps; lightmap baked é meta pendente'],
 ['Diffuse + normal','medium',1024,'Relevo aparente, sem deslocar vértices.','Normal map, edição de vértices e subdivisão'],
-['PBR básico','high',2048,'Albedo, normal, rugosidade, metal e AO.','PBR direto; HDRI e reflexos avançados offline'],
+['PBR básico','high',2048,'Albedo, normal, rugosidade, metal e AO.','PBR direto; HDRI e reflexos avançados ainda pendentes'],
 ['PBR + microdetalhe','high',2048,'Camada de detalhe e desgaste.','Micro-normal offline; decals/máscaras pintadas pendentes'],
 ['Blend de materiais','ultra',4096,'Mistura de materiais por máscaras.','Blend procedural offline; vertex paint e triplanar pendentes'],
 ['Deslocamento real','ultra',4096,'Subdivisão e altura deslocam vértices.','Displace offline; POM e tesselação dinâmica pendentes'],
