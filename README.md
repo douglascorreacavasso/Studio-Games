@@ -73,3 +73,19 @@ blender -b --python scripts/blender_bridge.py -- workspace.studio-games.json cen
 ```
 Albedo sRGB; mapas técnicos Non-Color; NormalGL ligado ao nó Normal Map, rugosidade e metalicidade ligadas ao Principled, altura ligada a Bump. AO fica disponível como mapa independente para exportação; não se multiplica automaticamente sobre o albedo do Blender. Texturas empacotadas no .blend. A opção estrita impede fallback silencioso para material procedural. A qualidade da malha, iluminação, escala de UV e direção artística continuam determinantes; o laboratório não é reprodução da fotografia de referência. As texturas de 4K são baixadas separadamente, não alegamos que todos os pacotes já foram instalados.
 Fonte de materiais: https://ambientcg.com/ (CC0). Teste visual automatizado: https://github.com/douglascorreacavasso/Studio-Games/actions/workflows/pbr-reference.yml .
+
+## Ateliê Malhas e qualidade — dez níveis de produção
+Abra **Malhas e qualidade**, escolha o nível e aplique. O perfil é salvo por cena; o estilo artístico continua independente. **Criar exemplo comparável (nova cena)** preserva o projeto e abre o mesmo corredor com arcos de geometria indexada, pedra, madeira e metal, com enquadramento interno. Carregue os mapas reais na bancada Componentes conforme as instruções PBR anteriores. A troca de nível não elimina materiais ou malhas.
+| Nível | Efeito existente | Ferramentas ou etapas ainda pendentes |
+|---|---|---|
+| 1 | Cor base e luz simples, sem amostrar mapas | — |
+| 2 | Albedo, viés de mipmap para aspecto de baixa resolução | Seleção física de resolução por nível |
+| 3 | Albedo repetido, controle UV e mipmaps | Lightmap baked, filtro anisotrópico configurável |
+| 4 | Normal map, edição de vértices e subdivisão | LOD geométrico automático, unwrap orgânico |
+| 5 | Cinco canais PBR e controle de luz | HDRI, reflexos e sombras avançados no WebGL |
+| 6 | Micro-normal procedural via Blender | Decals, pintura de máscaras e SSAO |
+| 7 | Blend procedural de cor por máscara via Blender | Vertex paint, triplanar e mistura de materiais completos |
+| 8 | Subdivisão e deslocamento de vértices via Blender com height | POM, tesselação em tempo real |
+| 9 | Cycles, DOF e lente configuráveis | Pipeline de fotogrametria, 8K verificado, streaming e RT em jogo |
+| 10 | Cycles com amostras configuráveis e receitas anteriores | Bake high→low, geometria virtual e qualidade cinematográfica validada |
+O editor conserva a mesma prévia PBR de níveis 5–10; os recursos adicionais são exportados ao Blender. O viés de mipmaps nos níveis 2–3 não equivale a reduzir a memória ocupada: as imagens carregadas continuam até 1K. As resoluções da referência são metas, não garantias de qualidade ou desempenho. A biblioteca já existente oferece instalação até 4K; 8K permanece alvo futuro. As configurações são cumulativas: repetição UV, intensidade normal, luz, microdetalhe, blend, deslocamento, subdivisão, abertura, lente e amostras. A edição de topologia usa malhas indexadas (até 4096 vértices/8192 triângulos por objeto; 100 mil triângulos personalizados por cena), conversão de caixa/laje, subdivisão compartilhando arestas e deslocamento numérico de vértices; a seleção de vértices ainda não é gráfica. As colisões permanecem aproximadas por AABB. O Blender usa modificadores não destrutivos; o deslocamento é limitado pela espessura do objeto e orçamento de faces, podendo exigir UVs melhores para evitar emendas. Não há promessa de equivalência Unity HDRP ou Arcane. A ponte usa Blender instalado separadamente e exporta um .blend editável. Testes: `npm test`, workflow `quality-levels.yml` para capturas dos dez perfis e verificação da estrutura Blender.
