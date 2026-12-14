@@ -21,5 +21,24 @@ function stone(seed=1,wear=.65){
  for(let i=0;i<8;i++){const k=(i+1)%8;faces.push([bottom,i,k],[bottom+1,32+k,32+i]);}
  return {vertices,faces};
 }
-const api={box,subdivide,moveVertex,stone};if(typeof module!=='undefined')module.exports=api;else root.SGMesh=api;
+const sub=(a,b)=>a.map((x,i)=>x-b[i]),dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],norm=a=>Math.hypot(...a);
+function topology(m){const edges=new Map(),neighbors=m.vertices.map(()=>new Set()),normals=m.vertices.map(()=>[0,0,0]);let degenerate=0;
+ for(const f of m.faces){const [a,b,c]=f.map(i=>m.vertices[i]),n=cross(sub(b,a),sub(c,a));if(norm(n)<1e-10)degenerate++;
+ for(const i of f)normals[i]=normals[i].map((x,j)=>x+n[j]);
+ for(let i=0;i<3;i++){const a=f[i],b=f[(i+1)%3],key=[Math.min(a,b),Math.max(a,b)].join(':');edges.set(key,(edges.get(key)||0)+1);neighbors[a].add(b);neighbors[b].add(a);}}
+ return {edges:[...edges.keys()].map(k=>k.split(':').map(Number)),boundary:[...edges.values()].filter(n=>n===1).length,nonManifold:[...edges.values()].filter(n=>n>2).length,degenerate,neighbors,normals};}
+function sculpt(m,index,mode,radius,strength){
+ if(!Number.isInteger(index)||!m.vertices[index]||!['inflate','deflate','smooth'].includes(mode)||!Number.isFinite(radius)||radius<.01||radius>2||!Number.isFinite(strength)||strength<0||strength>1)throw Error('Pincel inválido');
+ const t=topology(m),center=m.vertices[index],original=m.vertices,clamp=(x,i)=>Math.max(i===1?0:-.5,Math.min(i===1?1:.5,x));
+ if(t.degenerate)throw Error('Corrija faces degeneradas antes de esculpir');
+ const delta=original.map((v,i)=>{const distance=norm(sub(v,center));if(distance>=radius)return [0,0,0];const w=(1-distance/radius)**2*strength;
+ if(mode==='smooth'){const adjacent=[...t.neighbors[i]];if(!adjacent.length)return [0,0,0];return v.map((x,j)=>(adjacent.reduce((s,k)=>s+original[k][j],0)/adjacent.length-x)*w*.5);}
+ const n=t.normals[i],len=norm(n)||1;return n.map(x=>x/len*w*.12*(mode==='inflate'?1:-1));});
+ // Backtracking rejects collapsed or reversed faces; no claim of global self-intersection detection.
+ for(let scale=1;scale>=1/128;scale/=2){const vertices=original.map((v,i)=>v.map((x,j)=>clamp(x+delta[i][j]*scale,j)));
+ if(m.faces.every(f=>{const [a,b,c]=f.map(i=>original[i]),[d,e,g]=f.map(i=>vertices[i]),before=cross(sub(b,a),sub(c,a)),after=cross(sub(e,d),sub(g,d));return norm(after)>Math.max(1e-10,norm(before)*.05)&&dot(before,after)>0;}))return {vertices,faces:m.faces.map(f=>f.slice())};}
+ throw Error('Pincel bloqueado para preservar as faces');}
+function worldVertices(e){const a=e.rotationY*Math.PI/180,c=Math.cos(a),s=Math.sin(a);return e.mesh.vertices.map(v=>{const [x,y,z]=v.map((n,i)=>n*e.size[i]);return [e.position[0]+c*x+s*z,e.position[1]+y,e.position[2]-s*x+c*z];});}
+function pickVertex(points,x,y,tolerance=12){let best=null;for(let i=0;i<points.length;i++){const q=points[i];if(!q.every(Number.isFinite)||q[2]<=.1)continue;const d=Math.hypot(q[0]-x,q[1]-y);if(d>tolerance)continue;if(!best||d<best.d-2||(Math.abs(d-best.d)<=2&&q[2]<best.depth))best={index:i,d,depth:q[2]};}return best?.index??null;}
+const api={box,subdivide,moveVertex,stone,topology,sculpt,worldVertices,pickVertex};if(typeof module!=='undefined')module.exports=api;else root.SGMesh=api;
 })(globalThis);
