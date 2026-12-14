@@ -23,7 +23,8 @@ def unpack(source, dest, asset, resolution):
     (dest/'material.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2),encoding='utf8')
     return manifest
 def install(asset,resolution,root):
-    url=f'https://ambientcg.com/get?file={asset}_{resolution}K-PNG.zip'
+    fmt='JPG' if asset=='Fabric001' else 'PNG'
+    url=f'https://ambientcg.com/get?file={asset}_{resolution}K-{fmt}.zip'
     root.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(dir=root) as t:
         t=Path(t); archive=t/'pack.zip'
@@ -35,7 +36,8 @@ def install(asset,resolution,root):
                 if total>400_000_000:raise ValueError('Download excede limite')
                 o.write(chunk)
         pack=t/'material';m=unpack(archive,pack,asset,resolution)
-        m['archive_sha256']=hashlib.file_digest(archive.open('rb'),'sha256').hexdigest()
+        with archive.open('rb') as f:m['archive_sha256']=hashlib.file_digest(f,'sha256').hexdigest()
+        m['format']=fmt
         (pack/'material.json').write_text(json.dumps(m,ensure_ascii=False,indent=2),encoding='utf8')
         target=root/asset/str(resolution*1024);target.parent.mkdir(parents=True,exist_ok=True)
         if target.exists():raise FileExistsError(str(target)+' já existe; preserve ou remova manualmente')
@@ -43,5 +45,8 @@ def install(asset,resolution,root):
         print(asset,sorted(m['maps']),target,flush=True)
 def main():
     ap=argparse.ArgumentParser();ap.add_argument('--resolution',type=int,choices=[1,2,4],default=2);ap.add_argument('--out',type=Path,default=Path('assets/pbr'));ap.add_argument('--asset',choices=CATALOG,action='append');args=ap.parse_args()
-    for asset in args.asset or CATALOG:install(asset,args.resolution,args.out)
+    for asset in args.asset or CATALOG:
+        if (args.out/asset/str(args.resolution*1024)/'material.json').is_file():
+            print(asset,'já instalado; preservado');continue
+        install(asset,args.resolution,args.out)
 if __name__=='__main__':main()
