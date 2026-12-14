@@ -1,0 +1,51 @@
+name: XODO - rebuild catalog with Studio Games
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/xodo-rebuild.yml'
+      - 'scripts/rebuild-xodo.cjs'
+permissions:
+  contents: read
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: douglascorreacavasso/Studio-XODO
+          ref: 61c74a3baf7ac4fc105f65f9964c431134968593
+          path: source-xodo
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Native Studio Games tests
+        run: npm test
+      - name: Rebuild all original catalogue files
+        run: node scripts/rebuild-xodo.cjs source-xodo xodo-completo
+      - name: Verify catalogue coverage and native workspace import
+        run: |
+          node - <<'NODE'
+          const fs=require('node:fs'),assert=require('node:assert/strict'),W=require('./src/workspace.js');
+          const cat=JSON.parse(fs.readFileSync('source-xodo/catalogo.json')),m=JSON.parse(fs.readFileSync('xodo-completo/manifest.json'));
+          assert.equal(m.errors.length,0);assert.equal(m.entries.length,cat.length);
+          const seen=new Set();let pieces=0;
+          for(const f of new Set(m.entries.map(e=>e.workspace))){
+            const w=W.importProject(JSON.parse(fs.readFileSync('xodo-completo/'+f)));
+            for(const l of w.levels){assert(!seen.has(l.id));seen.add(l.id);pieces+=l.scene.entities.length;}
+          }
+          for(const e of cat)assert(seen.has(e.id));
+          console.log(JSON.stringify({catalogue:cat.length,validated:seen.size,pieces,workspaces:new Set(m.entries.map(e=>e.workspace)).size}));
+          NODE
+      - name: Publish native workspaces and manifest
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xodo-catalogo-reconstruido-studio-games
+          path: xodo-completo/
+          if-no-files-found: warn
