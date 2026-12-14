@@ -1,0 +1,70 @@
+name: Masonry geometry proof
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/masonry-proof.yml']
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: npm test
+      - run: pip install playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: python scripts/texture_library.py --resolution 1 --asset Rock030 --asset Ground037 --asset Bricks063
+      - name: Capture geometry and materials
+        run: |
+          mkdir -p masonry-evidence
+          python - <<'PY'
+          from pathlib import Path
+          import hashlib
+          from playwright.sync_api import sync_playwright
+          root=Path.cwd()
+          with sync_playwright() as p:
+              b=p.chromium.launch(args=['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+              page=b.new_page(viewport={'width':1440,'height':1000})
+              errors=[]
+              page.on('pageerror',lambda e:errors.append(str(e)))
+              page.goto((root/'oficina.html').as_uri())
+              def click(n):page.get_by_role('button',name=n,exact=True).click()
+              def tab(n):page.locator(f'[data-tab="{n}"]').click()
+              tab('quality');click('Criar parede de pedras (nova cena)')
+              assert page.locator('#mode').inner_text()=='WebGL'
+              page.wait_for_timeout(500)
+              before=page.locator('#view').screenshot(path='masonry-evidence/01-geometry.png')
+              page.screenshot(path='masonry-evidence/01-editor.png')
+              tab('components')
+              for asset in ('Rock030','Ground037','Bricks063'):
+                  page.get_by_label('Biblioteca PBR',exact=True).select_option(asset)
+                  files=[str(f) for f in (root/'assets'/'pbr'/asset/'1024').iterdir() if f.stem in ('albedo','normal','roughness','metallic','ao')]
+                  page.get_by_label('Arquivos PBR',exact=True).set_input_files(files)
+                  click('Carregar mapas PBR')
+                  status=page.locator('#pbrLoadStatus[data-state=ready],#pbrLoadStatus[data-state=error]')
+                  status.wait_for()
+                  assert status.get_attribute('data-state')=='ready',status.inner_text()
+              tab('quality');page.locator('.inspector').evaluate('(e)=>e.scrollTop=0')
+              page.wait_for_timeout(500)
+              after=page.locator('#view').screenshot(path='masonry-evidence/02-textured.png')
+              page.screenshot(path='masonry-evidence/02-editor.png')
+              assert hashlib.sha256(before).digest()!=hashlib.sha256(after).digest()
+              click('Focar seleção');page.wait_for_timeout(500)
+              page.screenshot(path='masonry-evidence/03-stone-detail.png')
+              assert not errors,errors
+              b.close()
+          PY
+          node -e 'const fs=require("fs"),D=require("./src/material-demo.js");fs.writeFileSync("masonry-evidence/alvenaria.studio-games.json",JSON.stringify(D.masonry(),null,2));'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: masonry-evidence
+          path: masonry-evidence/
+          if-no-files-found: warn
