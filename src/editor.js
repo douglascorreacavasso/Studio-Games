@@ -60,7 +60,7 @@ else if(active==='quality'){
  function describe(){const n=Number(choice.value),r=Q.recipe(n),b=Q.budget(n);card.replaceChildren(mk('h3','Nível '+n+' · '+r.name),mk('p',r.example),mk('p',r.tools),mk('p','Resolução-alvo: '+(r.texture?r.texture+' px':'sem mapas')+' · prévia até '+b.previewCap+' px por mapa.'));card.append(mk('p',n>=6?'Nível avançado: prévia WebGL limitada ao PBR básico. Consulte a ponte Blender e os recursos pendentes.':'Prévia no editor; mapas precisam estar carregados.'));}
  choice.onchange=describe;describe();
  button(host,'Aplicar nível gráfico',()=>edit(q=>Q.apply(q,Number(choice.value))));
- button(host,'Criar exemplo comparável (nova cena)',()=>{if(sim)throw Error('Pare a simulação');const scene=Q.apply(SGMaterialDemo.scene(),Number(choice.value));store.addLevel(id('quality'),scene);selected=scene.entities[0]?.id;refresh();});
+ button(host,'Criar exemplo comparável (nova cena)',()=>{if(sim)throw Error('Pare a simulação');const scene=Q.apply(SGMaterialDemo.corridor(),Number(choice.value));store.addLevel(id('quality'),scene);selected=scene.entities[0]?.id;refresh();Object.assign(view,{target:[0,1.65,2],yaw:Math.PI,pitch:0,distance:9,zoom:1});});
  host.append(mk('p','Nível ativo: '+level+' · estilo artístico independente em Ambientes. Alterar nível não destrói materiais nem geometria.'));
  if(level>=4){
   host.append(mk('h3','Edição de topologia'));
