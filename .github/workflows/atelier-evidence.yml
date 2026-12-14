@@ -1,0 +1,106 @@
+name: Evidências funcionais das bancadas
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/atelier-evidence.yml']
+permissions:
+  contents: read
+jobs:
+  evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install playwright
+      - run: python -m playwright install --with-deps chromium
+      - name: Capture actual interactions
+        run: |
+          mkdir -p evidence
+          python - <<'PY'
+          from pathlib import Path
+          from playwright.sync_api import sync_playwright
+          root=Path.cwd()
+          with sync_playwright() as p:
+              b=p.chromium.launch(args=['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+              page=b.new_page(viewport={'width':1440,'height':1000})
+              page.on('dialog',lambda d:d.accept())
+              errors=[]
+              page.on('pageerror',lambda e:errors.append(str(e)))
+              def fresh(tab):
+                  page.goto((root/'oficina.html').as_uri())
+                  page.locator(f'[data-tab="{tab}"]').click()
+              def click(name): page.get_by_role('button',name=name,exact=True).click()
+              def shot(name):
+                  page.wait_for_timeout(250)
+                  page.screenshot(path=f'evidence/{name}.png',full_page=True)
+              fresh('workspace')
+              page.get_by_label('Nome do novo nível',exact=True).fill('Mundo 2')
+              click('Criar nível vazio')
+              page.get_by_label('Nível',exact=True).select_option('level-1')
+              click('Abrir nível selecionado')
+              click('Adicionar transição por tempo')
+              click('Adicionar portal por proximidade')
+              page.locator('.inspector').evaluate('(e)=>e.scrollTop=e.scrollHeight')
+              shot('01-transicoes')
+              click('▶ Testar jogo da cena inicial')
+              page.wait_for_timeout(6000)
+              shot('02-transicao-em-jogo')
+              fresh('prefabs')
+              click('Salvar seleção / grupo como modelo')
+              shot('03-biblioteca-preenchida')
+              click('Inserir cópia independente')
+              shot('04-modelo-inserido')
+              fresh('world')
+              click('Adicionar bloco')
+              shot('05-bloco-adicionado')
+              fresh('env')
+              page.get_by_label('Bioma',exact=True).select_option('desert')
+              click('Aplicar ambiente')
+              shot('06-bioma-alterado')
+              fresh('items')
+              click('＋ Veículo modular')
+              shot('07-veiculo-adicionado')
+              fresh('components')
+              page.locator('#controls').get_by_label('Nome',exact=True).fill('Base editada')
+              click('Aplicar propriedades')
+              shot('08-componente-editado')
+              fresh('characters')
+              shot('09-jogador')
+              fresh('npc')
+              click('Novo NPC')
+              shot('10-npc-criado')
+              fresh('rules')
+              click('Adicionar transição')
+              shot('11-regra-adicionada')
+              fresh('animation')
+              click('Salvar clipe')
+              shot('12-clipe-salvo')
+              fresh('gravity')
+              click('Criar corpo de queda')
+              click('▶ Simular')
+              page.wait_for_timeout(1500)
+              shot('13-gravidade-em-execucao')
+              fresh('styles')
+              page.get_by_label('Gênero',exact=True).select_option('corrida')
+              click('Carregar exemplo (substitui cena)')
+              shot('14-cena-corrida')
+              fresh('viewer')
+              shot('15-visualizador')
+              fresh('world')
+              page.locator('#atelierSearch').fill('gravidade')
+              shot('16-filtro')
+              page.locator('#atelierSearch').fill('')
+              page.locator('#atelierHelp summary').click()
+              shot('17-guia-aberto')
+              assert not errors,errors
+              b.close()
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: atelier-evidence
+          path: evidence/
+          if-no-files-found: warn
