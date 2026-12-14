@@ -95,6 +95,17 @@ jobs:
               page.locator('#atelierSearch').fill('')
               page.locator('#atelierHelp summary').click()
               shot('17-guia-aberto')
+              for style,quality,genre in [('flat','low','corrida'),('arcade','medium','puzzle'),('painted','high','rpg'),('realistic','ultra','sobrevivencia'),('realistic','cinema','sci-fi')]:
+                  fresh('styles')
+                  page.get_by_label('Gênero',exact=True).select_option(genre)
+                  click('Carregar exemplo (substitui cena)')
+                  page.locator('[data-tab="env"]').click()
+                  page.get_by_label('Estilo artístico',exact=True).select_option(style)
+                  page.get_by_label('Qualidade gráfica',exact=True).select_option(quality)
+                  click('Aplicar perfil gráfico')
+                  page.wait_for_timeout(1000)
+                  assert page.locator('#mode').inner_text()=='WebGL'
+                  shot('perfil-'+style+'-'+quality+'-'+genre)
               assert not errors,errors
               b.close()
           PY
