@@ -87,6 +87,10 @@ else if(active==='quality'){
    host.append(mk('p','Coordenadas normalizadas X/Z: −0,5 a 0,5; Y: 0 a 1. Colisão permanece aproximada pela caixa da entidade.'));
   }
  }else host.append(mk('p','Edição de vértices habilitada a partir do nível 4.'));
+ if(level>=5){host.append(mk('h3','Luz e sombras'));
+ button(host,'Abrir laboratório de sombras (nova cena)',()=>{if(sim)throw Error('Pare a simulação');const scene=SGMaterialDemo.lighting();store.addLevel(id('lighting'),scene);selected=null;refresh();Object.assign(view,{target:[0,.6,0],yaw:.65,pitch:.7,distance:13,zoom:1});});
+ host.append(mk('p',renderer.shadows?'Mapa de sombras direcionais disponível nesta GPU. Ajuste a intensidade na receita.':'Sombras indisponíveis nesta GPU: requer 9 unidades de textura e framebuffer compatível.'));
+ }
  const params=Q.controls.filter(c=>c[0]<=level);if(params.length){host.append(mk('h3','Ajustes da receita'));const inputs=params.map(c=>[c[1],field(host,c[2],p.render?.settings?.[c[1]]??c[3],'number')]);button(host,'Salvar ajustes da receita',()=>edit(q=>{if(!q.render)Q.apply(q,level);q.render.settings={...q.render.settings,...Object.fromEntries(inputs.map(([k,input])=>[k,num(input)]))};}));}
  if(level>=6){host.append(mk('h3','Produção offline (Blender)'));const cmd=mk('textarea');cmd.readOnly=true;cmd.rows=4;cmd.value='blender -b --python scripts/blender_bridge.py -- workspace.studio-games.json cena.blend --render cena.png';host.append(cmd);host.append(mk('p','Exporte o projeto primeiro. Os níveis 6–10 ativam receitas offline quando suportadas. Não há execução automática do Blender no editor.'));}
 }
