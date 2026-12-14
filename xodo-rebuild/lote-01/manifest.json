@@ -1,0 +1,117 @@
+{
+  "entries": [
+    {
+      "id": "t00",
+      "kind": "world",
+      "workspace": "xodo-rebuild/lote-01/world.workspace.studio-games.json",
+      "pieces": 282,
+      "notes": {
+        "approximated": [],
+        "materials": 193,
+        "custom": 16,
+        "clips": 0,
+        "untranslatedRules": 32,
+        "clamped": 0
+      }
+    },
+    {
+      "id": "v31island",
+      "kind": "world",
+      "workspace": "xodo-rebuild/lote-01/world.workspace.studio-games.json",
+      "pieces": 121,
+      "notes": {
+        "approximated": [],
+        "materials": 55,
+        "custom": 10,
+        "clips": 0,
+        "untranslatedRules": 28,
+        "clamped": 0
+      }
+    },
+    {
+      "id": "v23world1",
+      "kind": "world",
+      "workspace": "xodo-rebuild/lote-01/world.workspace.studio-games.json",
+      "pieces": 75,
+      "notes": {
+        "approximated": [],
+        "materials": 30,
+        "custom": 6,
+        "clips": 0,
+        "untranslatedRules": 41,
+        "clamped": 0
+      }
+    },
+    {
+      "id": "v23world3",
+      "kind": "world",
+      "workspace": "xodo-rebuild/lote-01/world.workspace.studio-games.json",
+      "pieces": 136,
+      "notes": {
+        "approximated": [],
+        "materials": 96,
+        "custom": 12,
+        "clips": 0,
+        "untranslatedRules": 14,
+        "clamped": 0
+      }
+    },
+    {
+      "id": "sala_0_0",
+      "kind": "room",
+      "workspace": "xodo-rebuild/lote-01/room.workspace.studio-games.json",
+      "pieces": 21,
+      "notes": {
+        "approximated": [],
+        "materials": 2,
+        "custom": 1,
+        "clips": 0,
+        "untranslatedRules": 0,
+        "clamped": 1
+      }
+    },
+    {
+      "id": "sala_1_0",
+      "kind": "room",
+      "workspace": "xodo-rebuild/lote-01/room.workspace.studio-games.json",
+      "pieces": 37,
+      "notes": {
+        "approximated": [],
+        "materials": 2,
+        "custom": 1,
+        "clips": 0,
+        "untranslatedRules": 0,
+        "clamped": 0
+      }
+    },
+    {
+      "id": "sala_19_19",
+      "kind": "room",
+      "workspace": "xodo-rebuild/lote-01/room.workspace.studio-games.json",
+      "pieces": 24,
+      "notes": {
+        "approximated": [],
+        "materials": 2,
+        "custom": 1,
+        "clips": 0,
+        "untranslatedRules": 0,
+        "clamped": 0
+      }
+    },
+    {
+      "id": "sala_7_0",
+      "kind": "room",
+      "workspace": "xodo-rebuild/lote-01/room.workspace.studio-games.json",
+      "pieces": 38,
+      "notes": {
+        "approximated": [],
+        "materials": 2,
+        "custom": 0,
+        "clips": 0,
+        "untranslatedRules": 0,
+        "clamped": 0
+      }
+    }
+  ],
+  "errors": []
+}
