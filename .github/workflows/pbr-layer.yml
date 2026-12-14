@@ -1,0 +1,74 @@
+name: Layered PBR visual proof
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/pbr-layer.yml']
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: npm test
+      - run: pip install playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: python scripts/texture_library.py --resolution 1 --asset Bricks063 --asset Ground037
+      - name: Verify a real layered surface in the editor
+        run: |
+          mkdir -p layer-evidence
+          python - <<'PY'
+          from pathlib import Path
+          import hashlib
+          from playwright.sync_api import sync_playwright
+          root=Path.cwd()
+          with sync_playwright() as p:
+              b=p.chromium.launch(args=['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+              page=b.new_page(viewport={'width':1440,'height':1000})
+              errors=[]
+              page.on('pageerror',lambda e:errors.append(str(e)))
+              page.goto((root/'oficina.html').as_uri())
+              def click(n):page.get_by_role('button',name=n,exact=True).click()
+              def tab(n):page.locator(f'[data-tab="{n}"]').click()
+              def load(asset,button):
+                  files=[str(f) for f in (root/'assets'/'pbr'/asset/'1024').iterdir() if f.stem in ('albedo','normal','roughness','metallic','ao')]
+                  page.get_by_label('Arquivos PBR',exact=True).set_input_files(files)
+                  click(button)
+                  status=page.locator('#pbrLoadStatus[data-state=ready],#pbrLoadStatus[data-state=error]')
+                  status.wait_for()
+                  assert status.get_attribute('data-state')=='ready',status.inner_text()
+              tab('env');click('Abrir laboratório PBR (nova cena)')
+              tab('quality');page.get_by_label('Nível de malha e material',exact=True).select_option('7');click('Aplicar nível gráfico')
+              tab('components')
+              page.locator('#tree').get_by_role('button',name='component · Parede lado-esq',exact=True).click()
+              page.get_by_label('Biblioteca PBR',exact=True).select_option('Bricks063')
+              load('Bricks063','Carregar mapas PBR')
+              click('Aplicar material');click('Focar seleção')
+              page.wait_for_timeout(500)
+              assert page.locator('#mode').inner_text()=='WebGL'
+              before=page.locator('#view').screenshot(path='layer-evidence/before-canvas.png')
+              page.screenshot(path='layer-evidence/before-editor.png')
+              page.get_by_label('Material secundário',exact=True).select_option('Ground037')
+              page.get_by_label('Intensidade da mistura',exact=True).fill('1')
+              page.get_by_label('Escala da camada',exact=True).fill('1.5')
+              load('Ground037','Carregar mapas da camada')
+              click('Aplicar material');click('Focar seleção');page.wait_for_timeout(500)
+              after=page.locator('#view').screenshot(path='layer-evidence/after-canvas.png')
+              page.screenshot(path='layer-evidence/after-editor.png')
+              assert hashlib.sha256(before).digest()!=hashlib.sha256(after).digest()
+              assert not errors,errors
+              b.close()
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: layered-pbr-comparison
+          path: layer-evidence/
+          if-no-files-found: warn
