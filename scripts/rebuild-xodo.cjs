@@ -14,7 +14,7 @@ const styleFor=(o,kind)=>{
  else if(/grass|grama|terra|solo|sand|areia|musgo/.test(s)){k="ground";asset="Ground037"}
  else if(/stone|pedra|rocha|brick|tijolo|parede|wall|muro/.test(s)){k="stone";asset=/brick|tijolo|parede|wall/.test(s)?"Bricks099":"Rock030"}
  let v={kind:k,scale:cap(1/Math.max(.1,num(o.tileSize,1)),.1,16),roughness:k==="metal"?.38:.76,metallic:k==="metal"?.65:0};
- if(asset){v.asset=asset;if(k==="stone"&&kind==="world")v.layer={asset:"Ground037",amount:.28,scale:2,metallic:0}}
+ if(asset){v.asset=asset;}
  return v;
 };
 function prism(n,mode){
@@ -49,7 +49,7 @@ function convert(raw,meta,sha="local"){
  p.genre=meta.kind==="room"?"simulacao":"aventura";
  p.camera="orbit";
  p.environment={biome:"flat",sky:meta.kind==="room"?"#263648":"#6c9db1",ground:meta.kind==="room"?"#414a54":"#71865d",light:1.2,fog:0};
- Q.apply(p,meta.kind==="room"?5:7);
+ Q.apply(p,3);p.render.settings={tiling:p.render.settings.tiling??1};
  const notes={approximated:[],materials:0,custom:0,clips:0,untranslatedRules:0,clamped:0};
  p.source={format:"xodo.studio.rebuild/1",id:meta.id,kind:meta.kind,sha,original:{id:raw.id||meta.id,portal:raw.portal??null,worldRules:raw.worldRules??{},catalogMeta:raw.catalogMeta??meta},sourcePath:(meta.kind==="world"?"mundos/":"comodos/")+meta.id+".json",notes};
  for(let i=0;i<raw.objects.length;i++){
