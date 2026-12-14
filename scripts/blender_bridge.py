@@ -95,10 +95,34 @@ def add_pbr(m,bs,surface,asset,maps):
         micro=n.new('ShaderNodeTexNoise');micro.label='Microdetalhe';micro.inputs['Scale'].default_value=85;micro.inputs['Detail'].default_value=3
         l.new(coord.outputs['Object'],micro.inputs['Vector']);b=n.new('ShaderNodeBump');b.label='Micro-normal';b.inputs['Strength'].default_value=setting('microStrength',.22,0,1);b.inputs['Distance'].default_value=.012
         prior=bs.inputs['Normal'].links[0].from_socket;l.new(prior,b.inputs['Normal']);l.new(micro.outputs['Fac'],b.inputs['Height']);l.new(b.outputs['Normal'],bs.inputs['Normal'])
-    if level is not None and level>=7:
+    if level is not None and level>=7 and not surface.get('layer'):
         mask=n.new('ShaderNodeTexNoise');mask.label='Máscara procedural de umidade';mask.inputs['Scale'].default_value=2.5;l.new(coord.outputs['Object'],mask.inputs['Vector'])
         ramp=n.new('ShaderNodeValToRGB');ramp.color_ramp.elements[0].position=.48;ramp.color_ramp.elements[1].position=.72;l.new(mask.outputs['Fac'],ramp.inputs['Fac'])
         mix=n.new('ShaderNodeMixRGB');mix.label='Blend base + camada úmida';mix.blend_type='MULTIPLY';mix.inputs[2].default_value=(.48,.62,.44,1);factor=n.new('ShaderNodeMath');factor.operation='MULTIPLY';factor.inputs[1].default_value=setting('blend',.65,0,1);l.new(ramp.outputs['Color'],factor.inputs[0]);l.new(factor.outputs[0],mix.inputs[0]);l.new(nodes['albedo'].outputs['Color'],mix.inputs[1]);l.new(mix.outputs['Color'],bs.inputs['Base Color'])
+    if level is not None and level>=7 and surface.get('layer'):
+        layer=surface['layer'];overlay=resolve_pack(layer['asset'])
+        if overlay:
+            uv=n.new('ShaderNodeMapping');uv.label='UV camada secundária';uv.inputs['Scale'].default_value=(layer['scale'],)*3
+            l.new(mapping.outputs['Vector'],uv.inputs['Vector'])
+            texnodes={}
+            for channel in ('albedo','normal','roughness'):
+                node=n.new('ShaderNodeTexImage');node.label='Camada '+channel;node.image=image_map(layer['asset'],channel,overlay[channel]);node.extension='REPEAT'
+                l.new(uv.outputs['Vector'],node.inputs['Vector']);texnodes[channel]=node
+            noise=n.new('ShaderNodeTexNoise');noise.label='Máscara da camada';noise.inputs['Scale'].default_value=2;noise.inputs['Detail'].default_value=2
+            l.new(mapping.outputs['Vector'],noise.inputs['Vector'])
+            ramp=n.new('ShaderNodeValToRGB');ramp.color_ramp.elements[0].position=.35;ramp.color_ramp.elements[1].position=.7
+            l.new(noise.outputs['Fac'],ramp.inputs['Fac'])
+            factor=n.new('ShaderNodeMath');factor.operation='MULTIPLY';factor.inputs[1].default_value=layer['amount'];l.new(ramp.outputs['Color'],factor.inputs[0])
+            def mix_channel(label,base,over):
+                mix=n.new('ShaderNodeMixRGB');mix.label=label;mix.blend_type='MIX';l.new(factor.outputs[0],mix.inputs[0]);l.new(base,mix.inputs[1]);l.new(over,mix.inputs[2]);return mix.outputs['Color']
+            l.new(mix_channel('Albedo em camadas',nodes['albedo'].outputs['Color'],texnodes['albedo'].outputs['Color']),bs.inputs['Base Color'])
+            l.new(mix_channel('Rugosidade em camadas',nodes['roughness'].outputs['Color'],texnodes['roughness'].outputs['Color']),bs.inputs['Roughness'])
+            mixed_normal=mix_channel('Normal em camadas',nodes['normal'].outputs['Color'],texnodes['normal'].outputs['Color'])
+            l.new(mixed_normal,normal.inputs['Color'])
+            base_metal=n.new('ShaderNodeValue');base_metal.outputs[0].default_value=surface.get('metallic',0)
+            layer_metal=n.new('ShaderNodeValue');layer_metal.outputs[0].default_value=layer['metallic']
+            l.new(mix_channel('Metalicidade em camadas',nodes['metallic'].outputs['Color'] if 'metallic' in nodes else base_metal.outputs[0],layer_metal.outputs[0]),bs.inputs['Metallic'])
+            m['studio_layer']=layer['asset']
     # AO is retained in the material as a separate map, not baked into the albedo.
     # Physical render already accounts for occlusion; use the AO map for game export.
     if 'opacity' in nodes:l.new(nodes['opacity'].outputs['Color'],bs.inputs['Alpha'])
