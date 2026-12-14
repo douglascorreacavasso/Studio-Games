@@ -8,6 +8,6 @@ else if(genre==='plataforma'){for(let i=0;i<12;i++)add('plataforma-'+i,i*3-18,i*
 else {for(let i=0;i<9;i++)add('bloco-'+i,(i%3-1)*5,0,Math.floor(i/3)*5-8,2,1+i%3,2,'#729da9')}
 add('jogador',0,0,14,.75,1.8,.75,'#d8dce3','box',{role:'character',body:'kinematic'});p.actors.push({id:'jogador',kind:'player',speed:4,initial:'idle',home:[0,0,14],route:[[0,0,14]],rules:[]});
 for(let i=0;i<2;i++){let id='npc-'+i,home=[-6+i*12,0,6];add(id,...home,.8,1.6,.8,'#eab16c','box',{role:'npc',body:'kinematic'});p.actors.push({id,kind:'npc',speed:2,initial:'patrol',home,route:[home,[home[0],0,11]],rules:[{from:'patrol',event:'near',value:4,to:'follow'},{from:'follow',event:'far',value:7,to:'return'},{from:'return',event:'arrived',value:.2,to:'wait'},{from:'wait',event:'timer',value:5,to:'patrol'}]})}
-add('teste-gravidade',-5,7,13,1,1,1,'#cf93e2','sphere',{body:'dynamic'});return C.validate(p)}
+if(genre==='sci-fi'||genre==='corrida'){for(let target of ['rover','rover2']){let e=p.entities.find(e=>e.id===target),[x,y,z]=e.position;let dir=x<0?1:-1;p.clips.push({id:'rota-'+target,target,duration:12,pause:5,keys:[{t:0,position:[x,y,z],rotationY:0},{t:4,position:[x+dir*4,y,z+4],rotationY:dir*45},{t:8,position:[x,y,z+6],rotationY:180},{t:12,position:[x,y,z],rotationY:0}]})}}add('teste-gravidade',-5,7,13,1,1,1,'#cf93e2','sphere',{body:'dynamic'});return C.validate(p)}
 if(typeof module!=='undefined')module.exports={scene};else root.SGScenes={scene};
 })(globalThis);
