@@ -22,11 +22,17 @@ if level is not None and (type(level)!=int or not 1<=level<=10):raise ValueError
 res,samples={'low':(720,16),'medium':(1080,32),'high':(1440,64),'ultra':(2160,128),'cinema':(3840,256)}[quality]
 if level is not None:
     res,samples=[(720,16),(720,16),(1080,32),(1080,32),(1440,64),(1920,64),(2160,96),(2160,128),(3840,192),(3840,256)][level-1]
+opts=p.get('render',{}).get('settings',{})
+def setting(key,default,lo,hi):
+    v=opts.get(key,default)
+    if type(v) not in (int,float) or not math.isfinite(v) or not lo<=v<=hi:raise ValueError('Parâmetro inválido: '+key)
+    return v
+if level==10:samples=int(setting('samples',256,16,512))
 if a.test_resolution:res=a.test_resolution
 if style not in ('flat','arcade','painted','realistic'): raise ValueError('Estilo inválido')
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc=bpy.context.scene
-sc.render.engine='CYCLES' if quality in ('ultra','cinema') else 'BLENDER_EEVEE_NEXT'
+sc.render.engine='CYCLES' if (level is not None and level>=7) or (level is None and quality in ('ultra','cinema')) else 'BLENDER_EEVEE_NEXT'
 sc.render.resolution_x=res;sc.render.resolution_y=round(res*9/16);sc.render.resolution_percentage=100
 if sc.render.engine=='CYCLES': sc.cycles.samples=samples;sc.cycles.use_denoising=True
 def xyz(v): return (v[0],-v[2],v[1])
@@ -67,7 +73,7 @@ def resolve_pack(asset):
 def add_pbr(m,bs,surface,asset,maps):
     n=m.node_tree.nodes;l=m.node_tree.links
     coord=n.new('ShaderNodeTexCoord');coord.label='UV da malha'
-    mapping=n.new('ShaderNodeMapping');mapping.inputs['Scale'].default_value=(surface.get('scale',1),)*3;l.new(coord.outputs['UV'],mapping.inputs['Vector'])
+    mapping=n.new('ShaderNodeMapping');mapping.inputs['Scale'].default_value=(surface.get('scale',1)*(setting('tiling',1,.1,16) if level is not None and level>=3 else 1),)*3;l.new(coord.outputs['UV'],mapping.inputs['Vector'])
     nodes={}
     for channel,path in maps.items():
         if channel not in ('albedo','normal','roughness','metallic','ao','height','opacity'):continue
@@ -80,19 +86,19 @@ def add_pbr(m,bs,surface,asset,maps):
     if level is not None and level==4:
         l.remove(bs.inputs['Roughness'].links[0]);bs.inputs['Roughness'].default_value=.7;bs.inputs['Metallic'].default_value=0
     if 'metallic' in nodes and (level is None or level>=5):l.new(nodes['metallic'].outputs['Color'],bs.inputs['Metallic'])
-    normal=n.new('ShaderNodeNormalMap');normal.space='TANGENT';normal.inputs['Strength'].default_value=1;l.new(nodes['normal'].outputs['Color'],normal.inputs['Color'])
+    normal=n.new('ShaderNodeNormalMap');normal.space='TANGENT';normal.inputs['Strength'].default_value=setting('normalStrength',1,0,2) if level is not None and level>=4 else 1;l.new(nodes['normal'].outputs['Color'],normal.inputs['Color'])
     if 'height' in nodes and (level is None or level>=5):
         bump=n.new('ShaderNodeBump');bump.inputs['Distance'].default_value=.035;bump.inputs['Strength'].default_value=.4
         l.new(nodes['height'].outputs['Color'],bump.inputs['Height']);l.new(normal.outputs['Normal'],bump.inputs['Normal']);l.new(bump.outputs['Normal'],bs.inputs['Normal'])
     else:l.new(normal.outputs['Normal'],bs.inputs['Normal'])
     if level is not None and level>=6:
         micro=n.new('ShaderNodeTexNoise');micro.label='Microdetalhe';micro.inputs['Scale'].default_value=85;micro.inputs['Detail'].default_value=3
-        l.new(coord.outputs['Object'],micro.inputs['Vector']);b=n.new('ShaderNodeBump');b.label='Micro-normal';b.inputs['Strength'].default_value=.22;b.inputs['Distance'].default_value=.012
+        l.new(coord.outputs['Object'],micro.inputs['Vector']);b=n.new('ShaderNodeBump');b.label='Micro-normal';b.inputs['Strength'].default_value=setting('microStrength',.22,0,1);b.inputs['Distance'].default_value=.012
         prior=bs.inputs['Normal'].links[0].from_socket;l.new(prior,b.inputs['Normal']);l.new(micro.outputs['Fac'],b.inputs['Height']);l.new(b.outputs['Normal'],bs.inputs['Normal'])
     if level is not None and level>=7:
         mask=n.new('ShaderNodeTexNoise');mask.label='Máscara procedural de umidade';mask.inputs['Scale'].default_value=2.5;l.new(coord.outputs['Object'],mask.inputs['Vector'])
         ramp=n.new('ShaderNodeValToRGB');ramp.color_ramp.elements[0].position=.48;ramp.color_ramp.elements[1].position=.72;l.new(mask.outputs['Fac'],ramp.inputs['Fac'])
-        mix=n.new('ShaderNodeMixRGB');mix.label='Blend base + camada úmida';mix.blend_type='MULTIPLY';mix.inputs[2].default_value=(.48,.62,.44,1);l.new(ramp.outputs['Color'],mix.inputs[0]);l.new(nodes['albedo'].outputs['Color'],mix.inputs[1]);l.new(mix.outputs['Color'],bs.inputs['Base Color'])
+        mix=n.new('ShaderNodeMixRGB');mix.label='Blend base + camada úmida';mix.blend_type='MULTIPLY';mix.inputs[2].default_value=(.48,.62,.44,1);factor=n.new('ShaderNodeMath');factor.operation='MULTIPLY';factor.inputs[1].default_value=setting('blend',.65,0,1);l.new(ramp.outputs['Color'],factor.inputs[0]);l.new(factor.outputs[0],mix.inputs[0]);l.new(nodes['albedo'].outputs['Color'],mix.inputs[1]);l.new(mix.outputs['Color'],bs.inputs['Base Color'])
     # AO is retained in the material as a separate map, not baked into the albedo.
     # Physical render already accounts for occlusion; use the AO map for game export.
     if 'opacity' in nodes:l.new(nodes['opacity'].outputs['Color'],bs.inputs['Alpha'])
@@ -147,9 +153,9 @@ for e in p['entities']:
     if level is not None and level>=8 and surface.get('asset'):
         maps=resolve_pack(surface['asset'])
         if maps and 'height' in maps:
-            sub=o.modifiers.new('Subdivisão para relevo','SUBSURF');sub.subdivision_type='SIMPLE';sub.levels=2;sub.render_levels=4 if level==8 else 5
+            sub=o.modifiers.new('Subdivisão para relevo','SUBSURF');sub.subdivision_type='SIMPLE';requested=int(setting('subdivision',3,0,5));safe=max(0,min(requested,int(math.log(max(1,200000/max(1,len(o.data.polygons))),4))));sub.levels=min(2,safe);sub.render_levels=safe
             tex=bpy.data.textures.new('Altura '+surface['asset'],type='IMAGE');tex.image=image_map(surface['asset'],'height',maps['height'])
-            dis=o.modifiers.new('Deslocamento geométrico','DISPLACE');dis.texture=tex;dis.texture_coords='UV';dis.strength=min(.06,min(w,h,d)*.12);dis.mid_level=.5
+            dis=o.modifiers.new('Deslocamento geométrico','DISPLACE');dis.texture=tex;dis.texture_coords='UV';dis.strength=min(setting('displacement',.035,0,.2),min(w,h,d)*.12);dis.mid_level=.5
     objects[e['id']]=o
     if a.physics and e['body']!='kinematic':rigid(o,e)
 # Terrain matches the original valley height function; Z-up.
@@ -185,9 +191,9 @@ if a.rig:
 sc.frame_set(1)
 bpy.ops.object.camera_add(location=(area*.72,-area*.84,area*.65) if not a.closeup else (5,-9,3.6));cam=bpy.context.object;cam.rotation_euler=(Vector((0,0,1.8 if a.closeup else 1))-cam.location).to_track_quat('-Z','Y').to_euler();cam.data.lens=42 if a.closeup else 45;sc.camera=cam
 if level is not None and level>=9:
-    cam.data.dof.use_dof=True;cam.data.dof.focus_distance=(cam.location-Vector((0,0,1.8 if a.closeup else 1))).length;cam.data.dof.aperture_fstop=8 if level==9 else 5.6
+    cam.data.dof.use_dof=True;cam.data.dof.focus_distance=(cam.location-Vector((0,0,1.8 if a.closeup else 1))).length;cam.data.dof.aperture_fstop=setting('fstop',8,1.4,22);cam.data.lens=setting('lens',45,18,100)
 for name,loc,power,size in [('Principal',(area*.2,-area*.3,area*.75),area*area*18,area*.4),('Preenchimento',(-area*.4,area*.15,area*.4),area*area*8,area*.5)]:
-    bpy.ops.object.light_add(type='AREA',location=loc);o=bpy.context.object;o.name=name;o.data.energy=power;o.data.shape='DISK';o.data.size=size;o.rotation_euler=(-o.location).to_track_quat('-Z','Y').to_euler()
+    bpy.ops.object.light_add(type='AREA',location=loc);o=bpy.context.object;o.name=name;o.data.energy=power*p['environment']['light']*(setting('exposure',1,.1,3) if level is not None and level>=5 else 1);o.data.shape='DISK';o.data.size=size;o.rotation_euler=(-o.location).to_track_quat('-Z','Y').to_euler()
 a.output.parent.mkdir(parents=True,exist_ok=True);bpy.ops.wm.save_as_mainfile(filepath=str(a.output.resolve()))
 if a.render:
     a.render.parent.mkdir(parents=True,exist_ok=True);sc.render.filepath=str(a.render.resolve());sc.render.image_settings.file_format='PNG';bpy.ops.render.render(write_still=True)
