@@ -31,13 +31,13 @@ if(['exit','escape','timed','delivery'].includes(mode)){marker('portal',0,-11,'#
 if(['survive','escape'].includes(mode)){add('perseguidor',0,0,-7,.8,1.55,.8,2,'box',{surface:undefined,color:'#f05e66',role:'npc',body:'kinematic'});p.actors.push({id:'perseguidor',kind:'npc',speed:2.2,initial:'follow',home:[0,0,-7],route:[[0,0,-7]],rules:[]});}
 p.challenge={mode,targets,seconds:mode==='survive'?12:mode==='timed'?25:90,description:instructions[mode],id};return C.validate(p);}
 function create(p){if(!p.challenge)return null;return {spec:C.clone(p.challenge),done:[],status:'playing',elapsed:0};}
-function step(s,runtime){if(!s||s.status!=='playing')return s;const p=runtime.p,e=p.entities.find(e=>e.id==='player');if(!e){s.status='lost';return s;}s.elapsed=runtime.t;const near=o=>o&&Math.hypot(o.position[0]-e.position[0],o.position[2]-e.position[2])<1.25;const mode=s.spec.mode;
+function step(s,runtime){if(!s||s.status!=='playing')return s;const p=runtime.p,player=p.actors.find(a=>a.kind==='player'),e=p.entities.find(e=>e.id===player?.id);if(!e){s.status='lost';return s;}s.elapsed=runtime.t;const near=o=>o&&Math.hypot(o.position[0]-e.position[0],o.position[2]-e.position[2])<1.25;const mode=s.spec.mode;
 if(['escape','survive'].includes(mode)&&near(p.entities.find(o=>o.id==='perseguidor'))){s.status='lost';return s;}
 if(mode==='survive'){if(s.elapsed>=s.spec.seconds)s.status='won';return s;}
 if(s.elapsed>=s.spec.seconds){s.status='lost';return s;}
 const pending=s.spec.targets.filter(id=>!s.done.includes(id));const candidates=['ordered','delivery'].includes(mode)?pending.slice(0,1):pending;
 for(const id of candidates){if(near(p.entities.find(o=>o.id===id))){s.done.push(id);p.entities=p.entities.filter(o=>o.id!==id);}}
 if(s.done.length===s.spec.targets.length)s.status='won';return s;}
-function hud(s){if(!s)return '';return (s.status==='won'?'VITÓRIA':s.status==='lost'?'FIM DE JOGO':'EM JOGO')+' · '+s.spec.description+' · '+s.done.length+'/'+s.spec.targets.length+' · '+Math.max(0,Math.ceil(s.spec.seconds-s.elapsed))+' s';}
+function hud(s){if(!s)return '';const progress=s.spec.mode==='survive'?'Sobrevivência: '+Math.min(Math.floor(s.elapsed),s.spec.seconds)+'/'+s.spec.seconds+' s':s.spec.mode==='delivery'?(s.done.includes('carga')?'Carga recolhida — siga ao portal':'Recolha a carga amarela'):s.spec.mode==='ordered'&&s.status==='playing'?'Próximo marcador: '+(s.done.length+1)+'/'+s.spec.targets.length:s.done.length+'/'+s.spec.targets.length;return (s.status==='won'?'VITÓRIA':s.status==='lost'?'FIM DE JOGO':'EM JOGO')+' · '+s.spec.description+' · '+progress+' · '+Math.max(0,Math.ceil(s.spec.seconds-s.elapsed))+' s';}
 const api={catalog,scene,create,step,hud};if(typeof module!=='undefined')module.exports=api;else root.SGMini=api;
 })(globalThis);
