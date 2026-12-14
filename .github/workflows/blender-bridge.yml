@@ -17,7 +17,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: pip install "bpy==4.3.0"
+      - run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1-mesa-dri libglx-mesa0
+      - run: pip install "numpy<2" "bpy==4.3.0"
       - name: Export and render real scene
         run: |
           mkdir -p blender-evidence
