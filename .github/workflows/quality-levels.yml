@@ -1,0 +1,118 @@
+name: Ten graphics levels
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/quality-levels.yml']
+permissions:
+  contents: read
+jobs:
+  editor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: npm test
+      - run: pip install playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: python scripts/texture_library.py --resolution 1 --asset Bricks063 --asset Planks011 --asset PaintedMetal015
+      - name: Compare ten tiers in the same corridor
+        run: |
+          mkdir -p quality-evidence
+          python - <<'PY'
+          from pathlib import Path
+          import hashlib, json
+          from playwright.sync_api import sync_playwright
+          root=Path.cwd()
+          with sync_playwright() as p:
+              b=p.chromium.launch(args=['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+              page=b.new_page(viewport={'width':1440,'height':1000})
+              errors=[]
+              page.on('pageerror',lambda e:errors.append(str(e)))
+              page.on('console',lambda e:print(e.type,e.text,flush=True) if e.type in ('warning','error') else None)
+              page.goto((root/'oficina.html').as_uri())
+              def click(name):page.get_by_role('button',name=name,exact=True).click()
+              page.locator('[data-tab="quality"]').click()
+              assert page.locator('[data-tab]').count()==14
+              page.get_by_label('Nível de malha e material',exact=True).select_option('1')
+              click('Criar exemplo comparável (nova cena)')
+              assert page.locator('#mode').inner_text()=='WebGL'
+              page.locator('[data-tab="components"]').click()
+              for name,asset in [('Parede -1','Bricks063'),('Tábua 0','Planks011'),('Painel oxidado','PaintedMetal015')]:
+                  page.locator('#tree').get_by_role('button',name='component · '+name,exact=True).click()
+                  page.get_by_label('Biblioteca PBR',exact=True).select_option(asset)
+                  paths=[str(f) for f in (root/'assets'/'pbr'/asset/'1024').iterdir() if f.stem in ('albedo','normal','roughness','metallic','ao')]
+                  page.get_by_label('Arquivos PBR',exact=True).set_input_files(paths)
+                  click('Carregar mapas PBR')
+                  page.get_by_text('Mapas ativos:',exact=False).wait_for()
+              page.locator('[data-tab="quality"]').click()
+              hashes=[]
+              for n in range(1,11):
+                  page.get_by_label('Nível de malha e material',exact=True).select_option(str(n))
+                  click('Aplicar nível gráfico')
+                  page.locator('.inspector').evaluate('(e)=>e.scrollTop=0')
+                  page.wait_for_timeout(350)
+                  page.screenshot(path=f'quality-evidence/nivel-{n:02}.png')
+                  hashes.append(hashlib.sha256(page.locator('#view').screenshot()).hexdigest())
+              assert len(set(hashes[:5]))>=3, hashes
+              page.locator('#tree').get_by_role('button',name='component · Parede -1',exact=True).click()
+              click('Converter caixa em malha editável')
+              click('Subdividir triângulos ×4')
+              page.get_by_text('26 vértices · 48 triângulos',exact=True).wait_for()
+              page.screenshot(path='quality-evidence/topologia.png')
+              click('Desfazer')
+              page.get_by_text('8 vértices · 12 triângulos',exact=True).wait_for()
+              assert not errors,errors
+              Path('quality-evidence/hashes.json').write_text(json.dumps(hashes,indent=2))
+              b.close()
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ten-levels-editor
+          path: quality-evidence/
+          if-no-files-found: warn
+  blender:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python scripts/texture_library.py --resolution 1 --asset Bricks063
+      - run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1-mesa-dri libglx-mesa0
+      - run: pip install "numpy<2" "bpy==4.3.0"
+      - name: Validate real Blender modifiers and nodes
+        run: |
+          mkdir -p blender-levels
+          node -e 'const fs=require("fs"),C=require("./src/project.js"),Q=require("./src/quality.js"),M=require("./src/mesh.js");let p=C.blank();p.area=8;p.entities=[C.entity("stone",{mesh:M.box(),size:[3,2,1],surface:{kind:"stone",asset:"Bricks063",roughness:.7,metallic:0,scale:1}})];Q.apply(p,10);fs.writeFileSync("blender-levels/scene.json",JSON.stringify(C.validate(p)));'
+          python scripts/blender_bridge.py -- blender-levels/scene.json blender-levels/scene.blend --texture-resolution 1024 --strict-textures --test-resolution 640
+          python - <<'PY'
+          import bpy
+          bpy.ops.wm.open_mainfile(filepath='blender-levels/scene.blend')
+          o=next(o for o in bpy.data.objects if o.get('studio_id')=='stone')
+          assert len(o.data.vertices)==8
+          assert {'SUBSURF','DISPLACE'}<=set(m.type for m in o.modifiers)
+          assert len(o.evaluated_get(bpy.context.evaluated_depsgraph_get()).data.vertices)>8
+          mat=o.data.materials[0]
+          assert any(n.label=='Micro-normal' for n in mat.node_tree.nodes)
+          assert any(n.label=='Blend base + camada úmida' for n in mat.node_tree.nodes)
+          assert bpy.context.scene.render.engine=='CYCLES'
+          assert bpy.context.scene.camera.data.dof.use_dof
+          print('Verified real geometry, shader nodes and cinematic camera')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ten-levels-blender
+          path: blender-levels/
+          if-no-files-found: warn
