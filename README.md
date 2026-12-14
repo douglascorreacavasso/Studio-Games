@@ -9,11 +9,12 @@ Uma aplicação única, com ateliês independentes que trabalham no mesmo projet
 - Abra `oficina.html` ou `ABRIR_OFICINA.bat` no Windows. Não precisa de servidor ou internet para a oficina experimental.
 - A tela inicial usa o Vale das sentinelas, com terreno, cidadela, veículos, NPCs e uma bancada de gravidade.
 - Use a hierarquia para selecionar; arraste para orbitar; roda para zoom; Simular com WASD/setas ou botões de toque.
-- Exporte JSON para preservar o projeto. A simulação é descartada ao parar; desfazer/refazer preserva até 40 edições em memória.
+- Exporte o projeto completo em `workspace.studio-games.json`. A simulação é descartada ao parar; desfazer/refazer preserva até 40 operações em memória, incluindo mudanças de nível. Arquivos antigos de uma cena e XODÓ continuam importáveis.
 
 ## Ateliês disponíveis (primeiro incremento)
 | Mesa | O que já existe |
 |---|---|
+| Projetos e cenas | Até 64 níveis, cena inicial, histórico, importação e exportação do projeto inteiro |
 | Mundos | território, composição, hierarquia, primitivas |
 | Ambientes | bioma, terreno procedural, céu, luz |
 | Itens e veículos | biblioteca inicial e grupos |
@@ -36,4 +37,4 @@ Os pacotes precisam de homologação nativa, assinatura, ícone de executável e
 Veja [arquitetura, fontes, fluxo e limites](docs/ARQUITETURA.md) e [testes](tests/core.test.cjs). A renderização WebGL e a interface real ainda precisam de homologação. Não é um substituto completo de Unity, Godot ou Blender, não possui rig ou editor de malha avançado. Os gêneros são configurações de projeto, não jogos completos.
 
 ## Evolução 0.4
-Veja [auditoria multidisciplinar e plano de evolução](docs/AUDITORIA_MULTIMOTOR.md). A biblioteca gera cópias independentes, não instâncias vinculadas a um recurso compartilhado. Não há suporte nativo a múltiplas cenas, GLB ou exportação de jogos completos nesta versão.
+Veja [auditoria multidisciplinar e plano de evolução](docs/AUDITORIA_MULTIMOTOR.md). A biblioteca gera cópias independentes, não instâncias vinculadas a um recurso compartilhado. O gerenciamento de múltiplos níveis está integrado à oficina. Ainda não há transição de níveis no runtime, biblioteca global compartilhada entre cenas, GLB ou exportação de jogos completos. O botão Simular executa somente o nível ativo. A cena inicial é metadado para o futuro exportador. Para exportar no formato antigo, use Projetos e cenas → Exportar apenas cena atual. A homologação visual e nativa permanece pendente.
