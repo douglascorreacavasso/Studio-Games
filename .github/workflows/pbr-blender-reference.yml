@@ -1,0 +1,48 @@
+name: PBR 2K Blender reference
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/pbr-blender-reference.yml']
+permissions:
+  contents: read
+jobs:
+  material-pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python scripts/texture_library.py --resolution 2 --asset Bricks063 --asset Planks011 --asset PaintedMetal015
+      - uses: actions/upload-artifact@v4
+        with:
+          name: studio-pbr-2k
+          path: assets/pbr/
+      - run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1-mesa-dri libglx-mesa0
+      - run: pip install "numpy<2" "bpy==4.3.0"
+      - name: Render controlled comparison
+        run: |
+          mkdir -p pbr-render
+          node -e 'const fs=require("fs"),D=require("./src/material-demo.js");let p=D.scene();fs.writeFileSync("pbr-render/textured.json",JSON.stringify(p));p.render.style="flat";for(const e of p.entities){delete e.surface.asset;e.surface.kind="solid";e.color="#b4b4b4";}fs.writeFileSync("pbr-render/clay.json",JSON.stringify(p));'
+          python scripts/blender_bridge.py -- pbr-render/clay.json pbr-render/clay.blend --closeup --test-resolution 960 --render pbr-render/01-clay.png
+          python scripts/blender_bridge.py -- pbr-render/textured.json pbr-render/textured.blend --closeup --test-resolution 960 --texture-resolution 2048 --strict-textures --render pbr-render/02-textured.png
+          python - <<'PY'
+          import bpy
+          bpy.ops.wm.open_mainfile(filepath='pbr-render/textured.blend')
+          materials=[m for m in bpy.data.materials if m.get('studio_asset')]
+          assert len(materials)>=3
+          assert all(any(n.type=='NORMAL_MAP' for n in m.node_tree.nodes) for m in materials)
+          assert all(i.packed_file for i in bpy.data.images if i.source=='FILE')
+          assert len(set(m['studio_asset'] for m in materials))==3
+          print('Verified packed 2K image maps and actual shader nodes')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: studio-pbr-blender-comparison
+          path: pbr-render/
+          if-no-files-found: warn
