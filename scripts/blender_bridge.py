@@ -17,7 +17,11 @@ p=next(l['scene'] for l in raw['levels'] if l['id']==(a.level or raw['active']))
 if p['schema']!='studio.games/1' or len(p['entities'])>2000: raise ValueError('Cena inválida')
 style=p.get('render',{}).get('style','flat')
 quality=p.get('render',{}).get('quality','low')
+level=p.get('render',{}).get('level')
+if level is not None and (type(level)!=int or not 1<=level<=10):raise ValueError('Nível inválido')
 res,samples={'low':(720,16),'medium':(1080,32),'high':(1440,64),'ultra':(2160,128),'cinema':(3840,256)}[quality]
+if level is not None:
+    res,samples=[(720,16),(720,16),(1080,32),(1080,32),(1440,64),(1920,64),(2160,96),(2160,128),(3840,192),(3840,256)][level-1]
 if a.test_resolution:res=a.test_resolution
 if style not in ('flat','arcade','painted','realistic'): raise ValueError('Estilo inválido')
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -70,12 +74,25 @@ def add_pbr(m,bs,surface,asset,maps):
         tex=n.new('ShaderNodeTexImage');tex.label=channel;tex.image=image_map(asset,channel,path);tex.extension='REPEAT';l.new(mapping.outputs['Vector'],tex.inputs['Vector']);nodes[channel]=tex
     l.new(nodes['albedo'].outputs['Color'],bs.inputs['Base Color'])
     l.new(nodes['roughness'].outputs['Color'],bs.inputs['Roughness'])
-    if 'metallic' in nodes:l.new(nodes['metallic'].outputs['Color'],bs.inputs['Metallic'])
+    if level is not None and level<=3:
+        bs.inputs['Roughness'].default_value=1;bs.inputs['Metallic'].default_value=0
+        l.remove(bs.inputs['Roughness'].links[0]);return
+    if level is not None and level==4:
+        l.remove(bs.inputs['Roughness'].links[0]);bs.inputs['Roughness'].default_value=.7;bs.inputs['Metallic'].default_value=0
+    if 'metallic' in nodes and (level is None or level>=5):l.new(nodes['metallic'].outputs['Color'],bs.inputs['Metallic'])
     normal=n.new('ShaderNodeNormalMap');normal.space='TANGENT';normal.inputs['Strength'].default_value=1;l.new(nodes['normal'].outputs['Color'],normal.inputs['Color'])
-    if 'height' in nodes:
+    if 'height' in nodes and (level is None or level>=5):
         bump=n.new('ShaderNodeBump');bump.inputs['Distance'].default_value=.035;bump.inputs['Strength'].default_value=.4
         l.new(nodes['height'].outputs['Color'],bump.inputs['Height']);l.new(normal.outputs['Normal'],bump.inputs['Normal']);l.new(bump.outputs['Normal'],bs.inputs['Normal'])
     else:l.new(normal.outputs['Normal'],bs.inputs['Normal'])
+    if level is not None and level>=6:
+        micro=n.new('ShaderNodeTexNoise');micro.label='Microdetalhe';micro.inputs['Scale'].default_value=85;micro.inputs['Detail'].default_value=3
+        l.new(coord.outputs['Object'],micro.inputs['Vector']);b=n.new('ShaderNodeBump');b.label='Micro-normal';b.inputs['Strength'].default_value=.22;b.inputs['Distance'].default_value=.012
+        prior=bs.inputs['Normal'].links[0].from_socket;l.new(prior,b.inputs['Normal']);l.new(micro.outputs['Fac'],b.inputs['Height']);l.new(b.outputs['Normal'],bs.inputs['Normal'])
+    if level is not None and level>=7:
+        mask=n.new('ShaderNodeTexNoise');mask.label='Máscara procedural de umidade';mask.inputs['Scale'].default_value=2.5;l.new(coord.outputs['Object'],mask.inputs['Vector'])
+        ramp=n.new('ShaderNodeValToRGB');ramp.color_ramp.elements[0].position=.48;ramp.color_ramp.elements[1].position=.72;l.new(mask.outputs['Fac'],ramp.inputs['Fac'])
+        mix=n.new('ShaderNodeMixRGB');mix.label='Blend base + camada úmida';mix.blend_type='MULTIPLY';mix.inputs[2].default_value=(.48,.62,.44,1);l.new(ramp.outputs['Color'],mix.inputs[0]);l.new(nodes['albedo'].outputs['Color'],mix.inputs[1]);l.new(mix.outputs['Color'],bs.inputs['Base Color'])
     # AO is retained in the material as a separate map, not baked into the albedo.
     # Physical render already accounts for occlusion; use the AO map for game export.
     if 'opacity' in nodes:l.new(nodes['opacity'].outputs['Color'],bs.inputs['Alpha'])
@@ -87,9 +104,9 @@ def material(name,color,surface):
     bs.inputs['Base Color'].default_value=(*c,1);bs.inputs['Roughness'].default_value=surface.get('roughness',.65)
     bs.inputs['Metallic'].default_value=surface.get('metallic',0)
     kind=surface.get('kind','stone')
-    asset=surface.get('asset');maps=resolve_pack(asset) if asset else None
+    asset=surface.get('asset');maps=resolve_pack(asset) if asset and level!=1 else None
     if maps:add_pbr(m,bs,surface,asset,maps)
-    elif style in ('painted','realistic') and kind!='solid':
+    elif style in ('painted','realistic') and kind!='solid' and level!=1:
         tex=n.new('ShaderNodeTexNoise');tex.inputs['Scale'].default_value=surface.get('scale',4);tex.inputs['Detail'].default_value=2 if style=='painted' else 5
         coord=n.new('ShaderNodeTexCoord');mapping=n.new('ShaderNodeVectorMath');mapping.operation='MULTIPLY'
         mapping.inputs[1].default_value=(7,.4,1) if kind=='wood' else (1,1,1)
@@ -106,14 +123,16 @@ objects={}
 for e in p['entities']:
     w,h,d=e['size'];x,y,z=xyz(e['position']);shape=e['shape']
     loc=(x,y,z+h/2)
-    if shape=='sphere': bpy.ops.mesh.primitive_uv_sphere_add(segments=32,ring_count=16,location=loc)
+    if e.get('mesh'):
+        data=e['mesh'];verts=[(v[0]*w,-v[2]*d,(v[1]-.5)*h) for v in data['vertices']];mesh=bpy.data.meshes.new(e['name']);mesh.from_pydata(verts,[],data['faces']);mesh.update();o=bpy.data.objects.new(e['name'],mesh);sc.collection.objects.link(o);bpy.context.view_layer.objects.active=o;o.location=loc
+    elif shape=='sphere': bpy.ops.mesh.primitive_uv_sphere_add(segments=32,ring_count=16,location=loc)
     elif shape=='cylinder': bpy.ops.mesh.primitive_cylinder_add(vertices=32,location=loc)
     elif shape=='cone': bpy.ops.mesh.primitive_cone_add(vertices=32,location=loc)
     elif shape=='ramp':
         mesh=bpy.data.meshes.new(e['name']);mesh.from_pydata([(-.5,-.5,-.5),(.5,-.5,-.5),(.5,.5,-.5),(-.5,.5,-.5),(-.5,.5,.5),(.5,.5,.5)],[],[(0,3,2,1),(0,1,5,4),(0,4,3),(1,2,5),(2,3,4,5)]);mesh.update()
         o=bpy.data.objects.new(e['name'],mesh);sc.collection.objects.link(o);bpy.context.view_layer.objects.active=o;o.location=loc
     else: bpy.ops.mesh.primitive_cube_add(size=2,location=loc)
-    o=bpy.context.object;o.name=e['name'];o['studio_id']=e['id'];o.rotation_euler[2]=math.radians(e['rotationY']);o.scale=(w,d,h) if shape=='ramp' else (w/2,d/2,h/2)
+    o=bpy.context.object;o.name=e['name'];o['studio_id']=e['id'];o.rotation_euler[2]=math.radians(e['rotationY']);o.scale=(1,1,1) if e.get('mesh') else (w,d,h) if shape=='ramp' else (w/2,d/2,h/2)
     bpy.context.view_layer.objects.active=o;bpy.ops.object.select_all(action='DESELECT');o.select_set(True);bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
     surface=dict(e.get('surface',{}))
     if surface.get('kind','auto')=='auto':surface['kind']='wood' if e['role']=='environment' else 'metal' if e['role']=='item' else 'fabric' if e['role'] in ('character','npc') else 'stone'
@@ -123,8 +142,14 @@ for e in p['entities']:
     o.data.materials.append(material(o.name,e['color'],surface))
     if shape in ('sphere','cylinder','cone'):
         for poly in o.data.polygons:poly.use_smooth=len(poly.vertices)<=4
-    if quality!='low' and shape in ('box','slab'):
+    if quality!='low' and shape in ('box','slab') and not e.get('mesh'):
         mod=o.modifiers.new('Bordas físicas','BEVEL');mod.width=min(w,h,d)*.035;mod.segments=3
+    if level is not None and level>=8 and surface.get('asset'):
+        maps=resolve_pack(surface['asset'])
+        if maps and 'height' in maps:
+            sub=o.modifiers.new('Subdivisão para relevo','SUBSURF');sub.subdivision_type='SIMPLE';sub.levels=2;sub.render_levels=4 if level==8 else 5
+            tex=bpy.data.textures.new('Altura '+surface['asset'],type='IMAGE');tex.image=image_map(surface['asset'],'height',maps['height'])
+            dis=o.modifiers.new('Deslocamento geométrico','DISPLACE');dis.texture=tex;dis.texture_coords='UV';dis.strength=min(.06,min(w,h,d)*.12);dis.mid_level=.5
     objects[e['id']]=o
     if a.physics and e['body']!='kinematic':rigid(o,e)
 # Terrain matches the original valley height function; Z-up.
@@ -159,6 +184,8 @@ if a.rig:
         bpy.ops.object.mode_set(mode='OBJECT')
 sc.frame_set(1)
 bpy.ops.object.camera_add(location=(area*.72,-area*.84,area*.65) if not a.closeup else (5,-9,3.6));cam=bpy.context.object;cam.rotation_euler=(Vector((0,0,1.8 if a.closeup else 1))-cam.location).to_track_quat('-Z','Y').to_euler();cam.data.lens=42 if a.closeup else 45;sc.camera=cam
+if level is not None and level>=9:
+    cam.data.dof.use_dof=True;cam.data.dof.focus_distance=(cam.location-Vector((0,0,1.8 if a.closeup else 1))).length;cam.data.dof.aperture_fstop=8 if level==9 else 5.6
 for name,loc,power,size in [('Principal',(area*.2,-area*.3,area*.75),area*area*18,area*.4),('Preenchimento',(-area*.4,area*.15,area*.4),area*area*8,area*.5)]:
     bpy.ops.object.light_add(type='AREA',location=loc);o=bpy.context.object;o.name=name;o.data.energy=power;o.data.shape='DISK';o.data.size=size;o.rotation_euler=(-o.location).to_track_quat('-Z','Y').to_euler()
 a.output.parent.mkdir(parents=True,exist_ok=True);bpy.ops.wm.save_as_mainfile(filepath=str(a.output.resolve()))
