@@ -1,0 +1,62 @@
+name: Directional shadow visual proof
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/shadow-proof.yml']
+permissions:
+  contents: read
+jobs:
+  shadow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: npm test
+      - run: pip install playwright pillow
+      - run: python -m playwright install --with-deps chromium
+      - name: Compare actual shadow rendering
+        run: |
+          mkdir -p shadow-evidence
+          python - <<'PY'
+          from pathlib import Path
+          from PIL import Image,ImageChops
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as p:
+              b=p.chromium.launch(args=['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+              page=b.new_page(viewport={'width':1440,'height':1000})
+              errors=[]
+              page.on('pageerror',lambda e:errors.append(str(e)))
+              page.on('console',lambda e:print(e.type,e.text,flush=True) if e.type in ('warning','error') else None)
+              page.goto((Path.cwd()/'oficina.html').as_uri())
+              page.locator('[data-tab="quality"]').click()
+              page.get_by_role('button',name='Abrir laboratório de sombras (nova cena)',exact=True).click()
+              assert page.locator('#mode').inner_text()=='WebGL'
+              assert page.get_by_text('Mapa de sombras direcionais disponível nesta GPU.',exact=False).count()==1
+              for name,strength in [('01-sem-sombras','0'),('02-com-sombras','1')]:
+                  page.get_by_label('Sombras direcionais (0–1)',exact=True).fill(strength)
+                  page.get_by_role('button',name='Salvar ajustes da receita',exact=True).click()
+                  page.wait_for_timeout(600)
+                  page.locator('#view').screenshot(path=f'shadow-evidence/{name}.png')
+                  page.screenshot(path=f'shadow-evidence/{name}-editor.png')
+                  assert page.evaluate("document.querySelector('#view').getContext('webgl').getError()")==0
+              a=Image.open('shadow-evidence/01-sem-sombras.png').convert('RGB')
+              c=Image.open('shadow-evidence/02-com-sombras.png').convert('RGB')
+              diff=ImageChops.difference(a,c)
+              changed=sum(max(px)>8 for px in diff.getdata())
+              print('Pixels changed:',changed)
+              assert changed>100
+              assert not errors,errors
+              b.close()
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: directional-shadow-evidence
+          path: shadow-evidence/
+          if-no-files-found: warn
