@@ -18,6 +18,8 @@ else if(['track','slalom','oval','bridge','dock'].includes(l)){for(let i=0;i<10;
 else if(['forest','garden','grove','island','desert','snow'].includes(l)){for(let i=0;i<16;i++){const a=i*2.399+id*.3,r=7+(i%4)*1.4,x=Math.cos(a)*r,z=Math.sin(a)*r;post(x,z,i);add('copa-'+i,x,2,z,2.1,2.5,2.1,i%3,l==='desert'?'sphere':'cone',{role:'environment'});}}
 else if(['town','village','fort','factory','cargo','station','base','hangar','orbit'].includes(l)){for(let i=0;i<8;i++){const x=i%2?7:-7,z=-10+Math.floor(i/2)*6;add('edificio-'+i,x,0,z,3.8,2.6+i%3,4,i%3);add('teto-'+i,x,2.6+i%3,z,4.2,.35,4.3,(i+1)%3);post(x*.6,z,i+20);}}
 else{for(let i=0;i<12;i++){const a=i*Math.PI/6,r=8+(id%3);post(Math.cos(a)*r,Math.sin(a)*r,i);slab(Math.cos(a)*5,Math.sin(a)*5,2,2,i);}}
+// Keep the central play lane free of solid props; art assets remain on both sides.
+p.entities=p.entities.filter(e=>e.role==='environment'||Math.abs(e.position[0])>e.size[0]/2+1.6);
 for(let i=0;i<3;i++)add('amostra-'+i,-3+i*3,0,12,1.6,1.3,1.6,i,['box','cylinder','sphere'][i]);
 const marker=(name,x,z,color,shape='sphere')=>add(name,x,.08,z,.65,.65,.65,0,shape,{surface:undefined,color,role:'environment'});
 add('player',0,0,10,.65,1.45,.65,1,'box',{surface:undefined,color:'#f4e5aa',role:'character',body:'kinematic'});
