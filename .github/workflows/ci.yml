@@ -8,6 +8,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test tests/core.test.cjs
+      - run: npm test
       - run: node --check src/editor.js && node --check src/renderer.js && node --check desktop/main.cjs && node --check vscode/extension.cjs
       - run: node scripts/build-plugin.cjs

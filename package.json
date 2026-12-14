@@ -1,12 +1,12 @@
 {
   "name": "studio-games",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Oficina modular independente de desenvolvimento de jogos",
   "author": "Douglas Corrêa Cavasso",
   "private": true,
   "main": "desktop/main.cjs",
   "scripts": {
-    "test": "node --test tests/core.test.cjs",
+    "test": "node --test tests/*.test.cjs",
     "start": "electron .",
     "build:plugin": "node scripts/build-plugin.cjs",
     "dist:win": "electron-builder --win nsis",
