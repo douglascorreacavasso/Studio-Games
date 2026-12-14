@@ -24,7 +24,7 @@ Uma aplicação única, com ateliês independentes que trabalham no mesmo projet
 | Regras | condições, transições ordenadas, console |
 | Animação | clipes de posição e rotação por entidade/grupo, pausa |
 | Gravidade | passo fixo, colisão AABB experimental, aceleração e restituição |
-| Estilos | dez gêneros, quatro câmeras, três cenas específicas |
+| Estilos | dez gêneros, quatro câmeras, cenários diferenciados |
 | Biblioteca de modelos | Salvar seleção/grupo, duplicar com IDs próprios, preservar NPCs e clipes no JSON nativo |
 | Visualizador | inspeção isolada de uma peça |
 
@@ -50,3 +50,9 @@ A seleção pelo centro projetado foi substituída por interseção raio-triâng
 
 ## Manipulação XYZ
 No modo de edição, selecione uma entidade e ative **Mover XYZ**. Arraste um eixo colorido (X vermelho, Y verde, Z azul); escolha encaixe livre, 0,1, 0,5 ou 1 unidade. A prévia é descartada ao pressionar Escape ou cancelar o ponteiro. Soltar confirma uma única operação reversível. Objetos agrupados deslocam-se juntos; origens, rotas de NPCs e quadros-chave dos clipes vinculados são transladados junto com as peças. A edição não impõe resolução de colisões durante o arraste; rotação e escala ainda usam os campos do inspetor. O gizmo é desativado em simulação e inspeção isolada. A comparação visual usa a revisão 1acccee802655f8b561ecc2e1aa349f10070bff5 e registra também o novo gizmo.
+
+## Direção de arte e ponte Blender (experimental)
+- Em **Ambientes**, escolha estilo artístico (básico, arcade, pintura estilizada, realismo procedural) e qualidade (baixa, média, alta, ultra, cinema). São dimensões independentes. O WebGL aplica padrões procedurais e altera a tesselação; cenas grandes limitam o número de segmentos. Não é PBR completo, não tem sombras físicas, texturas fotográficas, ray tracing ou HDRP. O fallback Canvas mantém geometria e cores, sem texturas procedurais.
+- Em cada peça, **Aplicar material** define tipo (automático, sólido, pedra, madeira, metal, tecido, solo), escala, rugosidade e metalicidade. Os dois últimos parâmetros são destinados ao Blender. O formato antigo continua válido. Os mapas de corrida, plataforma, FPS, RPG/aventura, estratégia, simulação, sobrevivência, puzzle e sci-fi têm layouts distintos; RPG e aventura compartilham a aldeia. Não são jogos completos.
+- Para produzir imagens e editar a cena com o Blender 4.2+, exporte o JSON do projeto, instale Blender separadamente e rode no terminal: `blender -b --python scripts/blender_bridge.py -- workspace.studio-games.json cena.blend --rig --physics --render cena.png`. No Windows, use o caminho completo de blender.exe se não estiver no PATH. Use `--level ID` para escolher nível; sem o parâmetro usa o ativo. A ponte gera materiais por nós, câmera, luzes, terreno, corpos rígidos opcionais e armaduras humanoides editáveis. Qualidade baixa/média/alta seleciona Eevee; ultra/cinema seleciona Cycles com denoise e até 3840 px. O cálculo usa Blender instalado, não cópia de seu motor. O rig ainda não está ligado a uma malha humana nem tem IK ou locomoção natural. A física e o render offline não substituem o runtime de jogos; clipes de grupos e IA não migram integralmente. Não há integração Unity, exportador de jogo ou render cinematográfico comprovado nesta etapa.
+- Referências: Blender CLI https://docs.blender.org/manual/en/latest/advanced/command_line/render.html ; armaduras https://docs.blender.org/api/main/info_gotchas_armatures_and_bones.html ; Unity URP/HDRP https://docs.unity3d.com/es/current/Manual/render-pipelines.html .
