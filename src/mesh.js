@@ -46,5 +46,28 @@ function strokeSamples(from,to,spacing=10,limit=16){
  const dx=to[0]-from[0],dy=to[1]-from[1],d=Math.hypot(dx,dy),n=Math.min(limit,Math.floor(d/spacing));if(!n)return [];
  return Array.from({length:n},(_,i)=>{const t=(i+1)*spacing/d;return [from[0]+dx*t,from[1]+dy*t];});
 }
-const api={box,subdivide,moveVertex,stone,topology,sculpt,worldVertices,pickVertex,strokeSamples};if(typeof module!=='undefined')module.exports=api;else root.SGMesh=api;
+// Inset an individual triangle, preserving its outer edges and winding.
+function insetFace(m,index,amount=.25){
+ if(!Number.isInteger(index)||!m.faces[index]||!Number.isFinite(amount)||amount<=0||amount>=.95)throw Error('Inset: escolha uma face e um fator entre 0 e 0,95');
+ if(m.vertices.length+3>4096||m.faces.length+6>8192)throw Error('Limite de topologia');
+ const f=m.faces[index],pts=f.map(i=>m.vertices[i]),n=cross(sub(pts[1],pts[0]),sub(pts[2],pts[0]));
+ if(norm(n)<1e-10)throw Error('Face degenerada');
+ const center=pts[0].map((_,i)=>(pts[0][i]+pts[1][i]+pts[2][i])/3),vertices=m.vertices.map(v=>v.slice()),inner=pts.map(v=>{const i=vertices.length;vertices.push(v.map((x,j)=>x+(center[j]-x)*amount));return i;});
+ const faces=m.faces.map(f=>f.slice());faces[index]=inner;
+ for(let i=0;i<3;i++){const j=(i+1)%3;faces.push([f[i],f[j],inner[j]],[f[i],inner[j],inner[i]]);}
+ for(const t of [faces[index],...faces.slice(-6)]){const [a,b,c]=t.map(i=>vertices[i]);if(norm(cross(sub(b,a),sub(c,a)))<1e-10)throw Error('Inset pequeno demais para a face');}
+ return {vertices,faces};
+}
+// Pick projected triangle under cursor; depth is perspective-correct (reciprocal interpolation).
+function pickFace(points,faces,x,y){
+ let best=null;
+ for(let i=0;i<faces.length;i++){const [a,b,c]=faces[i].map(j=>points[j]);if(![a,b,c].every(p=>p&&p.every(Number.isFinite)&&p[2]>.1))continue;
+ const det=(b[1]-c[1])*(a[0]-c[0])+(c[0]-b[0])*(a[1]-c[1]);if(Math.abs(det)<1e-8)continue;
+ const u=((b[1]-c[1])*(x-c[0])+(c[0]-b[0])*(y-c[1]))/det,v=((c[1]-a[1])*(x-c[0])+(a[0]-c[0])*(y-c[1]))/det,w=1-u-v;
+ if(Math.min(u,v,w)<-1e-7)continue;
+ const depth=1/(u/a[2]+v/b[2]+w/c[2]);if(!best||depth<best.depth)best={index:i,depth};
+ }
+ return best?.index??null;
+}
+const api={box,subdivide,moveVertex,stone,topology,sculpt,worldVertices,pickVertex,strokeSamples,insetFace,pickFace};if(typeof module!=='undefined')module.exports=api;else root.SGMesh=api;
 })(globalThis);
