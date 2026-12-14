@@ -102,7 +102,18 @@ else if(active==='env'){
  for(const o of quality.options)o.textContent=({low:'Baixa',medium:'Média',high:'Alta',ultra:'Ultra',cinema:'Cinema (perfil Blender)'})[o.value];
  button(host,'Aplicar perfil gráfico',()=>edit(q=>q.render={...q.render,style:style.value,quality:quality.value}));
  host.append(mk('p','Prévia WebGL: procedural ou PBR de imagem com mapas carregados. Cinema usa prévia limitada; render offline avançado via Blender. Não equivale a HDRP.'));
- let biome=field(host,'Bioma',p.environment.biome,'select',['flat','valley','desert','snow']),sky=field(host,'Céu',p.environment.sky,'color'),ground=field(host,'Chão',p.environment.ground,'color'),light=field(host,'Luz',p.environment.light,'number'),fog=field(host,'Névoa',p.environment.fog,'number');button(host,'Aplicar ambiente',()=>edit(q=>q.environment={biome:biome.value,sky:sky.value,ground:ground.value,light:num(light),fog:num(fog)}))}
+ let biome=field(host,'Bioma',p.environment.biome,'select',['flat','valley','desert','snow']),sky=field(host,'Céu',p.environment.sky,'color'),ground=field(host,'Chão',p.environment.ground,'color'),light=field(host,'Luz',p.environment.light,'number'),fog=field(host,'Névoa',p.environment.fog,'number');button(host,'Aplicar ambiente',()=>edit(q=>q.environment={...q.environment,biome:biome.value,sky:sky.value,ground:ground.value,light:num(light),fog:num(fog)}));
+ host.append(mk('h3','Luzes locais coloridas (nível 5+)'));
+ host.append(mk('p','Até quatro fontes pontuais com posição, cor, intensidade e alcance. Sombras projetadas continuam restritas à luz direcional.'));
+ const lights=p.environment.lights||[];
+ for(const l of lights){const card=mk('div');card.className='quality-recipe';host.append(card);
+ const name=field(card,'Nome da luz',l.name),position=vector(card,'Posição da luz '+l.name,l.position),color=field(card,'Cor da luz',l.color,'color'),intensity=field(card,'Intensidade da luz',l.intensity,'number'),range=field(card,'Alcance da luz',l.range,'number'),enabled=field(card,'Estado da luz',l.enabled?'on':'off','select',['on','off']);
+ button(card,'Aplicar luz '+l.name,()=>edit(q=>{const t=q.environment.lights.find(x=>x.id===l.id);Object.assign(t,{name:name.value,position:position(),color:color.value,intensity:num(intensity),range:num(range),enabled:enabled.value==='on'});}));
+ button(card,'Remover luz '+l.name,()=>edit(q=>q.environment.lights=q.environment.lights.filter(x=>x.id!==l.id)));
+ }
+ const addLight=button(host,'Adicionar luz pontual',()=>edit(q=>{const lights=q.environment.lights??=[];lights.push({id:id('light'),name:'Luz '+(lights.length+1),position:[0,3,3],color:'#ffc080',intensity:3,range:10,enabled:true});}));addLight.disabled=lights.length>=4||!!sim;
+ button(host,'Abrir laboratório de luzes coloridas (nova cena)',()=>{if(sim)throw Error('Pare a simulação');const scene=SGMaterialDemo.coloredLighting();store.addLevel(id('lights'),scene);selected=null;refresh();Object.assign(view,{target:[0,.6,0],yaw:.65,pitch:.7,distance:13,zoom:1});});
+}
 else if(active==='items'){for(let [name,shape,size,col] of [['Caixa','box',[1,1,1],'#c2a366'],['Esfera','sphere',[1,1,1],'#c48fe2'],['Coluna','cylinder',[1,3,1],'#44c0cf'],['Rampa','ramp',[3,1,2],'#8aa0b5']])button(host,'＋ '+name,()=>{let k=id('item');edit(q=>q.entities.push(C.entity(k,{name,shape,size,color:col,role:'item'})));selected=k;refresh()});button(host,'＋ Veículo modular',()=>{let k=id('rover');edit(q=>{q.entities.push(C.entity(k,{role:'item',group:k,size:[2,.8,3],color:'#517b91'}));for(let x of [-1,1])for(let z of [-1,1])q.entities.push(C.entity(id('roda'),{role:'item',group:k,shape:'sphere',position:[x,0,z],size:[.7,.7,.7],color:'#293540'}))});selected=k;refresh()});entityForm(host,p,e)}
 else if(active==='components'){button(host,'Nova peça',()=>{let k=id('peca');edit(q=>q.entities.push(C.entity(k)));selected=k;refresh()});entityForm(host,p,e)}
 else if(active==='characters'||active==='npc')actorForm(host,p,active==='npc'?'npc':'player');
