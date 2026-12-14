@@ -23,7 +23,9 @@ with sync_playwright() as p:
         paths=[str(f) for f in folder.iterdir() if f.stem in ('albedo','normal','roughness','metallic','ao')]
         page.get_by_label('Biblioteca PBR',exact=True).select_option(asset)
         page.get_by_label('Arquivos PBR',exact=True).set_input_files(paths);click('Carregar mapas PBR')
-        page.get_by_text('Mapas ativos:',exact=False).wait_for()
+        status=page.locator('#pbrLoadStatus[data-state=ready],#pbrLoadStatus[data-state=error]')
+        status.wait_for()
+        assert status.get_attribute('data-state')=='ready',asset+': '+status.inner_text()
     create(1)
     tab('components')
     for i,asset in enumerate(('Bricks063','Planks011','PaintedMetal015')):
@@ -42,6 +44,7 @@ with sync_playwright() as p:
         shot(f'game-{n:02}')
         results.append(dict(spec,canvas_sha256=hashlib.sha256(page.locator('#view').screenshot()).hexdigest(),hud=page.locator('#miniHud').inner_text()))
         click('■ Parar')
+    (out/'games.json').write_text(json.dumps(results,ensure_ascii=False,indent=2),encoding='utf-8')
     # Capture every atelier, including new quality controls.
     for name in page.locator('[data-tab]').evaluate_all('(els)=>els.map(e=>e.dataset.tab)'):
         tab(name);shot('atelier-'+name)
@@ -55,10 +58,14 @@ with sync_playwright() as p:
         folder=root/'assets'/'pbr'/asset/'1024'
         if not (folder/'material.json').exists():
             material_status[asset]='não instalado';continue
-        maps(asset);click('Aplicar material');click('Focar seleção');shot('material-'+asset)
-        material_status[asset]='capturado'
+        try:
+            maps(asset);click('Aplicar material');click('Focar seleção');shot('material-'+asset)
+            material_status[asset]='capturado'
+        except Exception as exc:
+            material_status[asset]=str(exc);shot('erro-'+asset)
     (out/'results.json').write_text(json.dumps({'games':results,'materials':material_status,'page_errors':errors},ensure_ascii=False,indent=2),encoding='utf-8')
     assert len(results)==30 and len({r['canvas_sha256'] for r in results})==30
     assert not errors,errors
+    assert all(v=='capturado' for v in material_status.values()),material_status
     b.close()
 print('30 minigames captured, all ateliers and installed materials.')
