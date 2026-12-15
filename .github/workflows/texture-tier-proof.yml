@@ -18,6 +18,7 @@ jobs:
         with:
           python-version: '3.11'
       - run: npm test
+      - run: python -m py_compile scripts/blender_bridge.py
       - run: |
           mkdir -p texture-evidence
           for id in Bricks063 Bricks099 Planks011 PaintedMetal015 PaintedMetal006 Fabric001 Ground037 Rock030; do
@@ -69,6 +70,8 @@ jobs:
                   assert len(report['materials'])==(4 if level>=7 else 3)
                   assert all(m['ready'] for m in report['materials']),report
                   assert all(m['previewLevel']==min(level,7) for m in report['materials'])
+                  assert report['requestedSatisfied']==(level<=7),report
+                  if level>=7:assert report['sceneHasBlend']
                   if level>=8:assert all(not m['requestedSatisfied'] and m['requiresExternal'] for m in report['materials'])
                   if level==4:assert all(m['actualResolution']==1024 and 'normal' in m['activeChannels'] for m in report['materials'])
                   reports.append(report)
@@ -76,12 +79,14 @@ jobs:
                       page.get_by_label('Intensidade normal',exact=True).fill('0')
                       click('Salvar ajustes da receita')
                       shot('N04-normal-off.png')
+                      assert not get_audit()['requestedSatisfied']
                       page.get_by_label('Intensidade normal',exact=True).fill('1')
                       click('Salvar ajustes da receita')
                   if level==6:
                       page.get_by_label('Microdetalhe (WebGL e Blender)',exact=True).fill('0')
                       click('Salvar ajustes da receita')
                       shot('N06-micro-off.png')
+                      assert not get_audit()['requestedSatisfied']
                       page.get_by_label('Microdetalhe (WebGL e Blender)',exact=True).fill('.22')
                       click('Salvar ajustes da receita')
               with page.expect_download() as d:page.locator('#save').click()
