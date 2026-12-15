@@ -245,8 +245,8 @@ else if(active==='env'){
  button(host,'Aplicar atmosfera',()=>edit(q=>{q.environment.atmosphere={count:num(ap),speed:num(av),size:num(az),opacity:num(ao),color:ac.value,reflection:num(ar),haze:num(ah),seed:num(as)};}));
  button(host,'Abrir laboratório de atmosfera (nova cena)',()=>{if(sim)throw Error('Pare a simulação');const scene=SGMaterialDemo.coloredLighting();Q.apply(scene,7);scene.name='Atmosfera — luz, poeira e reflexos';scene.environment.atmosphere={count:220,speed:.7,size:5,opacity:.7,color:'#ffe0ad',reflection:.85,haze:.16,seed:17};scene.environment.sky='#304c66';scene.environment.ground='#504738';scene.environment.light=.55;scene.entities.find(e=>e.id==='esfera').surface.roughness=.24;store.addLevel(id('atmosphere'),C.validate(scene));selected=null;refresh();Object.assign(view,{target:[0,1.2,0],yaw:.55,pitch:.25,distance:8,zoom:1});});
  host.append(mk('p','Partículas decorativas com teste de profundidade, bruma e reflexo aproximado de céu/chão conforme Fresnel e rugosidade. Não é iluminação volumétrica, SSR nem reflexão de objetos reais. Não altera colisões.'));
- host.append(mk('h3','Luzes locais coloridas (nível 5+)'));
- host.append(mk('p','Até quatro fontes pontuais com posição, cor, intensidade e alcance. Sombras projetadas continuam restritas à luz direcional.'));
+ host.append(mk('h3','Luzes locais coloridas (N5+ ou N4 com atmosfera)'));
+ host.append(mk('p','Até quatro fontes pontuais com posição, cor, intensidade e alcance. Em N4, ative/configure a atmosfera para habilitar luzes locais. Sombras projetadas continuam restritas à luz direcional.'));
  const lights=p.environment.lights||[];
  for(const l of lights){const card=mk('div');card.className='quality-recipe';host.append(card);
  const name=field(card,'Nome da luz',l.name),position=vector(card,'Posição da luz '+l.name,l.position),color=field(card,'Cor da luz',l.color,'color'),intensity=field(card,'Intensidade da luz',l.intensity,'number'),range=field(card,'Alcance da luz',l.range,'number'),enabled=field(card,'Estado da luz',l.enabled?'on':'off','select',['on','off']);
