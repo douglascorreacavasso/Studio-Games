@@ -133,6 +133,29 @@ function resizeSweep(a,b,nextA,nextB=b){
  }
  return interval(0,1,0);
 }
+// Diagnose a closed solid including vertex links and signed volume per shell.
+// A manifold edge count alone misses bow-tie vertices and inward shells.
+function closedSolid(mesh,vertices=mesh.vertices){
+ const info=inspect(mesh,vertices),links=vertices.map(()=>new Map()),facesAt=vertices.map(()=>[]);
+ for(const [a,b,c] of mesh.faces)for(const [i,j,k] of [[a,b,c],[b,c,a],[c,a,b]]){const l=links[i];if(!l.has(j))l.set(j,[]);if(!l.has(k))l.set(k,[]);l.get(j).push(k);l.get(k).push(j);facesAt[i].push([a,b,c]);}
+ let badVertices=0,unused=0;for(const l of links){if(!l.size){unused++;continue;}const start=l.keys().next().value,seen=new Set([start]),queue=[start];for(let i=0;i<queue.length;i++)for(const j of l.get(queue[i]))if(!seen.has(j)){seen.add(j);queue.push(j);}if(seen.size!==l.size||[...l.values()].some(v=>v.length!==2))badVertices++;}
+ const visited=new Set(),volumes=[];for(let i=0;i<vertices.length;i++){if(visited.has(i)||!links[i].size)continue;let q=[i],sum=0;visited.add(i);const ref=vertices[i];for(let j=0;j<q.length;j++){const v=q[j];for(const f of facesAt[v])if(f[0]===v){const [a,b,c]=f.map(k=>sub(vertices[k],ref));sum+=dot(a,cross(b,c))/6;}for(const k of links[v].keys())if(!visited.has(k)){visited.add(k);q.push(k);}}volumes.push(sum);}
+ return {...info,badVertices,unused,volumes,valid:!info.open&&!info.nonManifold&&!info.orientation&&!info.degenerate&&!info.crossing.length&&!info.nested&&!badVertices&&!unused&&volumes.length>0&&volumes.every(v=>v>1e-10)};
+}
+// Repair exact duplicate vertices, repeated faces, unused indices and winding.
+// Do not invent missing surfaces or automatically merge intersecting shells.
+function repairSolid(mesh){
+ const vertices=[],ids=new Map(),map=mesh.vertices.map(v=>{const key=v.join(',');if(!ids.has(key)){ids.set(key,vertices.length);vertices.push(v.slice());}return ids.get(key);}),faces=[],seen=new Set();
+ let removed=0;for(const f of mesh.faces){const q=f.map(i=>map[i]),key=q.slice().sort((a,b)=>a-b).join(':');if(new Set(q).size<3||seen.has(key)||length(cross(sub(vertices[q[1]],vertices[q[0]]),sub(vertices[q[2]],vertices[q[0]])))<1e-10){removed++;continue;}seen.add(key);faces.push(q);}
+ const edges=new Map();for(let i=0;i<faces.length;i++)for(let j=0;j<3;j++){const a=faces[i][j],b=faces[i][(j+1)%3],k=[Math.min(a,b),Math.max(a,b)].join(':');if(!edges.has(k))edges.set(k,[]);edges.get(k).push([i,a<b?1:-1]);}
+ if(!faces.length||[...edges.values()].some(v=>v.length!==2))throw Error('Malha aberta ou não-manifold: reparo exige reconstrução manual das superfícies');
+ const adj=faces.map(()=>[]);for(const [[a,d],[b,e]] of edges.values()){adj[a].push([b,d===e]);adj[b].push([a,d===e]);}
+ const flips=new Map();let reversed=0;for(let i=0;i<faces.length;i++){if(flips.has(i))continue;const q=[i];flips.set(i,false);for(let j=0;j<q.length;j++)for(const [n,same] of adj[q[j]]){const flip=flips.get(q[j])!==same;if(flips.has(n)){if(flips.get(n)!==flip)throw Error('Superfície não orientável');}else{flips.set(n,flip);q.push(n);}}
+ for(const j of q)if(flips.get(j)){[faces[j][1],faces[j][2]]=[faces[j][2],faces[j][1]];reversed++;}
+ const ref=vertices[faces[i][0]],volume=q.reduce((sum,j)=>{const [a,b,c]=faces[j].map(k=>sub(vertices[k],ref));return sum+dot(a,cross(b,c))/6;},0);if(volume<0)for(const j of q){[faces[j][1],faces[j][2]]=[faces[j][2],faces[j][1]];reversed++;}}
+ const used=new Map(),clean=[];for(const f of faces)for(let j=0;j<3;j++){const i=f[j];if(!used.has(i)){used.set(i,clean.length);clean.push(vertices[i]);}f[j]=used.get(i);}
+ const result={vertices:clean,faces},info=closedSolid(result);if(!info.valid)throw Error('Reparo insuficiente: cruzamentos, volume inválido ou vértices não-manifold');return {mesh:result,removedVertices:mesh.vertices.length-clean.length,removedFaces:removed,reversed,info};
+}
 function audit(p){const issues=[];const es=p.entities.filter(solid),boxes=es.map(bounds);for(let i=0;i<es.length;i++){const e=es[i];if(e.mesh){const H=typeof module!=='undefined'?require('./rig.js'):root.SGRig,info=inspect(e.mesh,e.rig?H.deform(e.mesh,e.rig,e.size):e.mesh.vertices);if(info.crossing.length||info.nested||info.degenerate||info.open||info.nonManifold||info.orientation||info.components!==1)issues.push({id:e.id,type:'mesh',...info});}for(let j=0;j<i;j++)if(pairVolume(e,es[j],boxes[i],boxes[j])>0)issues.push({id:e.id,other:es[j].id,type:'bounds'});}return issues;}
 // Check edits atomically; legacy intersections are reported, not silently destroyed.
 const geom=e=>JSON.stringify([e.position,e.size,e.rotationY,e.shape,e.mesh,e.rig?.pose,e.rig?.weights,e.rig?.fit,e.collision,e.role]);
@@ -151,5 +174,5 @@ function validateEdit(before,after){
  }}
  return after;
 }
-const api={solid,bounds,volume,overlap,swept,translationBlocked,crosses,intersections,nestedShells,inspect,validSurface,convex,convexSweep,pairVolume,angularSweep,resizeSweep,place,audit,validateEdit};if(typeof module!=='undefined')module.exports=api;else root.SGSolid=api;
+const api={solid,bounds,volume,overlap,swept,translationBlocked,crosses,intersections,nestedShells,inspect,validSurface,convex,convexSweep,pairVolume,angularSweep,resizeSweep,place,closedSolid,repairSolid,audit,validateEdit};if(typeof module!=='undefined')module.exports=api;else root.SGSolid=api;
 })(globalThis);
