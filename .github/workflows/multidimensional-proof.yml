@@ -37,8 +37,8 @@ jobs:
               lib=popup.value
               lib.on('pageerror',lambda e:errors.append(str(e)))
               lib.wait_for_load_state()
-              assert lib.locator('#cards button').count()==8
-              for i in ['line','platform','flight','launch','shooter','gears','mystery','maze']:
+              assert lib.locator('#cards button').count()==10
+              for i in ['line','platform','flight','launch','shooter','gears','mystery','maze','iso','race']:
                   lib.locator(f'[data-template="{i}"]').click()
                   lib.wait_for_timeout(150)
                   lib.locator('#game').screenshot(path=str(out/f'{i}.png'))
@@ -70,6 +70,21 @@ jobs:
               assert json.loads(lib.locator('#json').input_value())==edited
               lib.screenshot(path=str(out/'map-editor.png'))
               (out/'edited-map.json').write_text(json.dumps(edited,indent=2))
+              lib.locator('[data-template="gears"]').click()
+              lib.locator('[data-gear="teeth"]').fill('8,12,16,24')
+              lib.locator('[data-gear="torque"]').fill('20')
+              lib.locator('[data-gear="efficiency"]').fill('1')
+              lib.locator('[data-gear="load"]').fill('70')
+              lib.locator('#apply').click()
+              assert json.loads(lib.locator('#json').input_value())['transmission']['teeth']==[8,12,16,24]
+              lib.locator('#play').click()
+              for key in ['1','2','Space']:
+                  lib.keyboard.down(key)
+                  lib.wait_for_timeout(180)
+                  lib.keyboard.up(key)
+                  lib.wait_for_timeout(100)
+              assert 'VITÓRIA' not in lib.locator('#status').inner_text()
+              lib.screenshot(path=str(out/'gear-load.png'))
               lib.close()
               page.locator('[data-tab="env"]').click()
               page.get_by_role('button',name='Abrir laboratório de atmosfera (nova cena)').click()
@@ -106,9 +121,9 @@ jobs:
           assert diff>.01,diff
           isolated={name:sum(ImageStat.Stat(ImageChops.difference(Image.open(out/f'{name}-only.png').convert('RGB'),b)).mean)/3 for name in ['particles','reflection','haze']}
           assert all(v>.005 for v in isolated.values()),isolated
-          (out/'report.json').write_text(json.dumps({'templates':8,'browser_win':'line','exported':q,'atmosphere_pixel_mean_absolute_difference':diff,'isolated_pixel_differences':isolated,'geometry_preserved':True},indent=2))
-          sheet=Image.new('RGB',(1000,640),'#132535');draw=ImageDraw.Draw(sheet)
-          for n,i in enumerate(['line','platform','flight','launch','shooter','gears','mystery','maze']):
+          (out/'report.json').write_text(json.dumps({'templates':10,'browser_win':'line','exported':q,'atmosphere_pixel_mean_absolute_difference':diff,'isolated_pixel_differences':isolated,'geometry_preserved':True},indent=2))
+          sheet=Image.new('RGB',(1000,960),'#132535');draw=ImageDraw.Draw(sheet)
+          for n,i in enumerate(['line','platform','flight','launch','shooter','gears','mystery','maze','iso','race']):
               im=Image.open(out/f'{i}.png');im.thumbnail((250,280));x=n%4*250;y=n//4*320;sheet.paste(im,(x,y+24));draw.text((x+8,y+5),i,fill='white')
           sheet.save(out/'templates.jpg',quality=92)
           PY
