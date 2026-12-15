@@ -62,7 +62,7 @@ function duelStep(s,a,e,m,t,dt){
  const moving=navigateTask(s,a,e,m,target.position,range,dt,visible);m.state=moving?'navigate':'blocked';animate(s,e,m,dt,moving);return false;
 }
 function taskStep(s,a,e,m,dt){
- if(m.failure){m.state='failed';return;}const task=a.tasks[m.task];if(!task){m.state='done';animate(s,e,m,dt,false);return;}
+ if(m.failure){m.state='failed';return;}const task=a.tasks[m.task];if(!task){m.state='done';if(e.rig?.motion?.mode==='auto')animate(s,e,m,dt,false);return;}
  m.taskAge+=dt;let action=null,moving=false,done=false;
  if(task.kind==='duel'){done=duelStep(s,a,e,m,task,dt);if(!done)return;}
  else if(task.kind==='play'){m.state='action';action=task.motion;done=m.taskAge>=task.seconds;}
