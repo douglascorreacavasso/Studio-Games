@@ -29,18 +29,31 @@ function sweepIntersections(mesh,vertices=mesh.vertices,limit=1){
 // G01: refittable BVH. Leaves contain face indices only; bounds are recomputed
 // from the supplied vertices on every query, so a changed pose cannot reuse stale boxes.
 const treeCache=new WeakMap();
-function triangleRecords(mesh,vertices){return mesh.faces.map((f,i)=>{const v=f.map(j=>vertices[j]),a=v[0],b=v[1],c=v[2];return {i,f,v,b:[[Math.min(a[0],b[0],c[0]),Math.min(a[1],b[1],c[1]),Math.min(a[2],b[2],c[2])],[Math.max(a[0],b[0],c[0]),Math.max(a[1],b[1],c[1]),Math.max(a[2],b[2],c[2])]]};});}
+function triangleRecords(mesh,vertices){return mesh.faces.map((f,i)=>{const v=f.map(j=>vertices[j]),a=v[0],b=v[1],c=v[2];const n=cross(sub(b,a),sub(c,a)),l=length(n);return {i,f,v,n:l<1e-12?null:n.map(x=>x/l),b:[[Math.min(a[0],b[0],c[0]),Math.min(a[1],b[1],c[1]),Math.min(a[2],b[2],c[2])],[Math.max(a[0],b[0],c[0]),Math.max(a[1],b[1],c[1]),Math.max(a[2],b[2],c[2])]]};});}
 function union(a,b){return [[Math.min(a[0][0],b[0][0]),Math.min(a[0][1],b[0][1]),Math.min(a[0][2],b[0][2])],[Math.max(a[1][0],b[1][0]),Math.max(a[1][1],b[1][1]),Math.max(a[1][2],b[1][2])]];}
 function touches(a,b){return a[0][0]<=b[1][0]+EPS&&b[0][0]<=a[1][0]+EPS&&a[0][1]<=b[1][1]+EPS&&b[0][1]<=a[1][1]+EPS&&a[0][2]<=b[1][2]+EPS&&b[0][2]<=a[1][2]+EPS;}
 function buildTree(records,ids){if(ids.length<=8)return {ids};let box=records[ids[0]].b;for(let i=1;i<ids.length;i++)box=union(box,records[ids[i]].b);const ext=box[1].map((v,i)=>v-box[0][i]),axis=ext.indexOf(Math.max(...ext));ids.sort((i,j)=>records[i].b[0][axis]+records[i].b[1][axis]-records[j].b[0][axis]-records[j].b[1][axis]||i-j);const mid=ids.length>>1;return {left:buildTree(records,ids.slice(0,mid)),right:buildTree(records,ids.slice(mid))};}
 function refit(node,records){if(node.ids){let box=records[node.ids[0]].b;for(let i=1;i<node.ids.length;i++)box=union(box,records[node.ids[i]].b);return {ids:node.ids,b:box};}const left=refit(node.left,records),right=refit(node.right,records);return {left,right,b:union(left.b,right.b)};}
+// Reuse each face normal across all narrow-phase candidate tests. Arithmetic
+// and tolerances match crosses(); the sweep reference keeps the original predicate.
+function recordCrosses(a,b){
+ const na=a.n,nb=b.n;if(!na||!nb)return true;
+ const distance=(p,o,n)=>(p[0]-o[0])*n[0]+(p[1]-o[1])*n[1]+(p[2]-o[2])*n[2];
+ const da=a.v.map(p=>distance(p,b.v[0],nb));
+ if(da.every(x=>x>EPS)||da.every(x=>x<-EPS))return false;
+ const db=b.v.map(p=>distance(p,a.v[0],na));
+ if(db.every(x=>x>EPS)||db.every(x=>x<-EPS))return false;
+ if(da.every(x=>Math.abs(x)<=EPS)&&db.every(x=>Math.abs(x)<=EPS))return coplanarArea(a.v,b.v,na)>1e-10;
+ const edge=(p,d,t,n)=>{for(let i=0;i<3;i++){const j=(i+1)%3;if(d[i]*d[j]>=-EPS*EPS)continue;const k=d[i]/(d[i]-d[j]),v=p[i].map((x,l)=>x+(p[j][l]-x)*k);if(within(v,t,n))return true;}return false;};
+ return edge(a.v,da,b.v,nb)||edge(b.v,db,a.v,na);
+}
 function intersections(mesh,vertices=mesh.vertices,limit=1,stats){
  if(!mesh.faces.length)return [];
  const records=triangleRecords(mesh,vertices);let cached=treeCache.get(mesh);
  if(!cached||cached.count!==records.length||cached.faces!==mesh.faces){cached={count:records.length,faces:mesh.faces,tree:buildTree(records,records.map(r=>r.i))};treeCache.set(mesh,cached);}
  const tree=refit(cached.tree,records),hits=[];if(stats)Object.assign(stats,{nodes:0,candidates:0,triangles:0});
  function pair(i,j){const a=records[i],b=records[j];if(stats)stats.candidates++;if(!touches(a.b,b.b))return false;if(stats)stats.triangles++;
-  if(a.f.every(v=>b.f.includes(v))||crosses(a.v,b.v)){hits.push(i<j?[i,j]:[j,i]);return hits.length>=limit;}return false;
+  if(a.f.every(v=>b.f.includes(v))||recordCrosses(a,b)){hits.push(i<j?[i,j]:[j,i]);return hits.length>=limit;}return false;
  }
  function visit(a,b,same){if(stats)stats.nodes++;if(!touches(a.b,b.b))return false;
   if(same){if(a.ids){for(let i=0;i<a.ids.length;i++)for(let j=i+1;j<a.ids.length;j++)if(pair(a.ids[i],a.ids[j]))return true;return false;}return visit(a.left,a.left,true)||visit(a.left,a.right,false)||visit(a.right,a.right,true);}
