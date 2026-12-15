@@ -1,0 +1,12 @@
+{
+  "schema": "studio.games.template/1",
+  "template": "race",
+  "name": "Circuito de precisão",
+  "dimension": "2D",
+  "params": {
+    "speed": 250,
+    "time": 35,
+    "acceleration": 420,
+    "drag": 2
+  }
+}
