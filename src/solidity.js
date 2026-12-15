@@ -21,7 +21,7 @@ function crosses(a,b){let na=cross(sub(a[1],a[0]),sub(a[2],a[0])),nb=cross(sub(b
 // Spatial broad phase; shared topology permits adjacent edge/vertex contact.
 function intersections(mesh,vertices=mesh.vertices,limit=1){
  const records=mesh.faces.map((f,i)=>{const v=f.map(j=>vertices[j]);return {i,f,v,b:boxOf(v)};}).sort((a,b)=>a.b[0][0]-b.b[0][0]),hits=[];let active=[];
- for(const r of records){active=active.filter(a=>a.b[1][0]>=r.b[0][0]-EPS);for(const a of active){if([1,2].some(i=>a.b[1][i]<r.b[0][i]-EPS||r.b[1][i]<a.b[0][i]-EPS))continue;if(a.f.some(i=>r.f.includes(i)))continue;if(crosses(a.v,r.v)){hits.push([a.i,r.i]);if(hits.length>=limit)return hits;}}active.push(r);}return hits;
+ for(const r of records){active=active.filter(a=>a.b[1][0]>=r.b[0][0]-EPS);for(const a of active){if([1,2].some(i=>a.b[1][i]<r.b[0][i]-EPS||r.b[1][i]<a.b[0][i]-EPS))continue;if(a.f.filter(i=>r.f.includes(i)).length===3){hits.push([a.i,r.i]);if(hits.length>=limit)return hits;continue;}if(crosses(a.v,r.v)){hits.push([a.i,r.i]);if(hits.length>=limit)return hits;}}active.push(r);}return hits;
 }
 function inspect(mesh,vertices=mesh.vertices){const edges=new Map(),adj=vertices.map(()=>[]);let degenerate=0;for(const f of mesh.faces){const [a,b,c]=f.map(i=>vertices[i]);if(length(cross(sub(b,a),sub(c,a)))<1e-10)degenerate++;for(let i=0;i<3;i++){const a=f[i],b=f[(i+1)%3],key=[Math.min(a,b),Math.max(a,b)].join(':');const e=edges.get(key)||[0,0];e[0]++;e[1]+=a<b?1:-1;edges.set(key,e);adj[a].push(b);adj[b].push(a);}}
  let components=0,seen=new Set();for(let i=0;i<adj.length;i++){if(seen.has(i)||!adj[i].length)continue;components++;const queue=[i];seen.add(i);for(let k=0;k<queue.length;k++)for(const j of adj[queue[k]])if(!seen.has(j)){seen.add(j);queue.push(j);}}
@@ -29,5 +29,21 @@ function inspect(mesh,vertices=mesh.vertices){const edges=new Map(),adj=vertices
 }
 function validSurface(mesh,vertices=mesh.vertices){return intersections(mesh,vertices,1).length===0;}
 function audit(p){const issues=[];const es=p.entities.filter(solid),boxes=es.map(bounds);for(let i=0;i<es.length;i++){const e=es[i];if(e.mesh){const H=typeof module!=='undefined'?require('./rig.js'):root.SGRig,info=inspect(e.mesh,e.rig?H.deform(e.mesh,e.rig,e.size):e.mesh.vertices);if(info.crossing.length||info.degenerate||info.open||info.nonManifold||info.orientation||info.components!==1)issues.push({id:e.id,type:'mesh',...info});}for(let j=0;j<i;j++)if(overlap(boxes[i],boxes[j]))issues.push({id:e.id,other:es[j].id,type:'bounds'});}return issues;}
-const api={solid,bounds,volume,overlap,swept,translationBlocked,crosses,intersections,inspect,validSurface,audit};if(typeof module!=='undefined')module.exports=api;else root.SGSolid=api;
+// Check edits atomically; legacy intersections are reported, not silently destroyed.
+const geom=e=>JSON.stringify([e.position,e.size,e.rotationY,e.shape,e.mesh,e.rig?.pose,e.rig?.weights,e.rig?.fit,e.collision,e.role]);
+function validateEdit(before,after){
+ const old=new Map(before.entities.map(e=>[e.id,e])),changed=new Set(after.entities.filter(e=>!old.has(e.id)||geom(e)!==geom(old.get(e.id))).map(e=>e.id));
+ if(!changed.size)return after;const H=typeof module!=='undefined'?require('./rig.js'):root.SGRig;
+ const es=after.entities.filter(solid),boxes=new Map(es.map(e=>[e.id,bounds(e)])),previous=new Map();
+ function prior(e){if(!e||!solid(e))return null;if(!previous.has(e.id))previous.set(e.id,bounds(e));return previous.get(e.id);}
+ for(const e of es){if(!changed.has(e.id))continue;const o=old.get(e.id);
+ if(e.mesh&&(!o||JSON.stringify([e.mesh,e.rig?.pose,e.rig?.weights,e.rig?.fit,e.size])!==JSON.stringify([o.mesh,o.rig?.pose,o.rig?.weights,o.rig?.fit,o.size]))){const v=e.rig?H.deform(e.mesh,e.rig,e.size):e.mesh.vertices;if(!validSurface(e.mesh,v))throw Error('Superfícies se atravessam: '+e.name);}
+ const a=boxes.get(e.id),a0=prior(o);
+ for(const b of es){if(b===e)continue;const b1=boxes.get(b.id),ob=old.get(b.id),b0=prior(ob),prev=a0&&b0?volume(a0,b0):0,now=volume(a,b1);
+ if(now>prev+EPS)throw Error('Colisão sólida: '+e.name+' × '+b.name+' (contato permitido; penetração bloqueada)');
+ if(a0&&b0&&o&&ob&&e.rotationY===o.rotationY&&b.rotationY===ob.rotationY&&JSON.stringify(e.size)===JSON.stringify(o.size)&&JSON.stringify(b.size)===JSON.stringify(ob.size)&&JSON.stringify(e.mesh)===JSON.stringify(o.mesh)&&JSON.stringify(b.mesh)===JSON.stringify(ob.mesh)&&JSON.stringify(e.rig?.pose)===JSON.stringify(o.rig?.pose)&&JSON.stringify(b.rig?.pose)===JSON.stringify(ob.rig?.pose)){const delta=e.position.map((v,i)=>v-o.position[i]-(b.position[i]-ob.position[i]));if(delta.some(v=>Math.abs(v)>EPS)&&translationBlocked(a0,b0,delta))throw Error('Trajetória bloqueada: '+e.name+' × '+b.name);}
+ }}
+ return after;
+}
+const api={solid,bounds,volume,overlap,swept,translationBlocked,crosses,intersections,inspect,validSurface,audit,validateEdit};if(typeof module!=='undefined')module.exports=api;else root.SGSolid=api;
 })(globalThis);
