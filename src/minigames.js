@@ -20,7 +20,7 @@ else if(['town','village','fort','factory','cargo','station','base','hangar','or
 else{for(let i=0;i<12;i++){const a=i*Math.PI/6,r=8+(id%3);post(Math.cos(a)*r,Math.sin(a)*r,i);slab(Math.cos(a)*5,Math.sin(a)*5,2,2,i);}}
 // Keep the central play lane free of solid props; art assets remain on both sides.
 p.entities=p.entities.filter(e=>e.role==='environment'||Math.abs(e.position[0])>e.size[0]/2+1.6);
-for(let i=0;i<3;i++)add('amostra-'+i,-3+i*3,0,12,1.6,1.3,1.6,i,['box','cylinder','sphere'][i]);
+for(let i=0;i<3;i++){let x=-3+i*3,z=12;while(p.entities.some(e=>e.role!=='environment'&&Math.abs(e.position[0]-x)<e.size[0]/2+.8&&Math.abs(e.position[2]-z)<e.size[2]/2+.8)&&z>7)z-=.5;add('amostra-'+i,x,0,z,1.6,1.3,1.6,i,['box','cylinder','sphere'][i]);}
 const marker=(name,x,z,color,shape='sphere')=>add(name,x,.08,z,.65,.65,.65,0,shape,{surface:undefined,color,role:'environment'});
 add('player',0,0,10,.65,1.45,.65,1,'box',{surface:undefined,color:'#f4e5aa',role:'character',body:'kinematic'});
 p.actors.push({id:'player',kind:'player',speed:5,initial:'idle',home:[0,0,10],route:[[0,0,10]],rules:[]});
