@@ -99,6 +99,40 @@ function place(p,parts,preferred=[0,0,0],gap=.08){
  for(let ring=1;ring<=Math.min(40,Math.ceil(p.area/step));ring++)for(let x=-ring;x<=ring;x++)for(const z of (Math.abs(x)===ring?Array.from({length:2*ring+1},(_,i)=>i-ring):[-ring,ring])){result=tryAt(x*step,z*step);if(result)return result;}
  throw Error('Nenhuma posição livre encontrada no limite de busca. Libere espaço na cena.');
 }
+// Scale and translation at fixed yaw: every vertex follows a linear path.
+// Certify separation over an interval using its two endpoints on a fixed axis.
+function resizeSweep(a,b,nextA,nextB=b){
+ const same=(x,y)=>x===y||JSON.stringify(x)===JSON.stringify(y),compatible=(x,y)=>x.shape===y.shape&&same(x.mesh,y.mesh)&&same(x.rig,y.rig);
+ if(!compatible(a,nextA)||!compatible(b,nextB))return null;
+ const A=bounds(a),B=bounds(b),X=bounds(nextA),Y=bounds(nextB),rotating=a.rotationY!==nextA.rotationY||b.rotationY!==nextB.rotationY;
+ if(rotating){
+  // Combined yaw and scaling: conservative envelope about the moving centers.
+  const envelope=(e,q,u,v)=>{const r=Math.max(...[ [e,u],[q,v] ].map(([o,box])=>Math.hypot(Math.max(Math.abs(box[0][0]-o.position[0]),Math.abs(box[1][0]-o.position[0])),Math.max(Math.abs(box[0][2]-o.position[2]),Math.abs(box[1][2]-o.position[2])))));return [[Math.min(e.position[0],q.position[0])-r,Math.min(u[0][1],v[0][1]),Math.min(e.position[2],q.position[2])-r],[Math.max(e.position[0],q.position[0])+r,Math.max(u[1][1],v[1][1]),Math.max(e.position[2],q.position[2])+r]];};
+  return overlap(envelope(a,nextA,A,X),envelope(b,nextB,B,Y));
+ }
+ const initial=pairVolume(a,b,A,B),final=pairVolume(nextA,nextB,X,Y);
+ const lerp=(x,y,t)=>x.map((v,i)=>v+(y[i]-v)*t),at=(e,q,t)=>({...e,position:lerp(e.position,q.position,t),size:lerp(e.size,q.size,t)});
+ if(initial>EPS){
+  // Legacy intersections may shrink monotonically, not deepen.
+  // Permit only centered contractions or stationary geometry (no sideways transit).
+  const contained=(old,now)=>now[0].every((v,i)=>v>=old[0][i]-EPS&&now[1][i]<=old[1][i]+EPS);
+  return final>initial+EPS||!contained(A,X)||!contained(B,Y);
+ }
+ if(final>EPS)return true;
+ const envelope=(u,v)=>[u[0].map((x,i)=>Math.min(x,v[0][i])),u[1].map((x,i)=>Math.max(x,v[1][i]))];
+ if(!overlap(envelope(A,X),envelope(B,Y)))return false;
+ const proxy=box=>({v:Array.from({length:8},(_,i)=>[box[i&1?1:0][0],box[i&2?1:0][1],box[i&4?1:0][2]]),normals:[[1,0,0],[0,1,0],[0,0,1]],directions:[[1,0,0],[0,1,0],[0,0,1]]});
+ const ca=convex(a),cb=convex(b),cx=convex(nextA),cy=convex(nextB),u=ca&&cx?ca:proxy(A),v=ca&&cx?cx:proxy(X),w=cb&&cy?cb:proxy(B),z=cb&&cy?cy:proxy(Y);
+ const verts=(x,y,t)=>x.v.map((p,i)=>lerp(p,y.v[i],t));
+ let budget=256;
+ function interval(lo,hi,depth){if(--budget<0)return true;const t=(lo+hi)/2,ea=at(a,nextA,t),eb=at(b,nextB,t),m=ca&&cx?convex(ea):proxy(bounds(ea)),n=cb&&cy?convex(eb):proxy(bounds(eb));if(!m||!n)return true;
+  const axes=[...m.normals,...n.normals];for(const x of m.directions)for(const y of n.directions){const c=cross(x,y),l=length(c);if(l>EPS)axes.push(c.map(v=>v/l));}
+  const left=verts(u,v,lo),right=verts(u,v,hi),bottom=verts(w,z,lo),top=verts(w,z,hi);
+  for(const axis of axes){const gap=(x,y)=>Math.min(...y.map(p=>dot(p,axis)))-Math.max(...x.map(p=>dot(p,axis)));if((gap(left,bottom)>=-EPS&&gap(right,top)>=-EPS)||(gap(bottom,left)>=-EPS&&gap(top,right)>=-EPS))return false;}
+  if(convexSweep(m,n)||depth>=12)return true;return interval(lo,t,depth+1)||interval(t,hi,depth+1);
+ }
+ return interval(0,1,0);
+}
 function audit(p){const issues=[];const es=p.entities.filter(solid),boxes=es.map(bounds);for(let i=0;i<es.length;i++){const e=es[i];if(e.mesh){const H=typeof module!=='undefined'?require('./rig.js'):root.SGRig,info=inspect(e.mesh,e.rig?H.deform(e.mesh,e.rig,e.size):e.mesh.vertices);if(info.crossing.length||info.nested||info.degenerate||info.open||info.nonManifold||info.orientation||info.components!==1)issues.push({id:e.id,type:'mesh',...info});}for(let j=0;j<i;j++)if(pairVolume(e,es[j],boxes[i],boxes[j])>0)issues.push({id:e.id,other:es[j].id,type:'bounds'});}return issues;}
 // Check edits atomically; legacy intersections are reported, not silently destroyed.
 const geom=e=>JSON.stringify([e.position,e.size,e.rotationY,e.shape,e.mesh,e.rig?.pose,e.rig?.weights,e.rig?.fit,e.collision,e.role]);
@@ -112,9 +146,10 @@ function validateEdit(before,after){
  const a=boxes.get(e.id),a0=prior(o);
  for(const b of es){if(b===e)continue;const b1=boxes.get(b.id),ob=old.get(b.id),b0=prior(ob),prev=a0&&b0?pairVolume(o,ob,a0,b0):0,now=pairVolume(e,b,a,b1);
  if(now>prev+EPS)throw Error('Colisão sólida: '+e.name+' × '+b.name+' (contato permitido; penetração bloqueada)');
+ if(a0&&b0&&o&&ob&&(JSON.stringify(e.size)!==JSON.stringify(o.size)||JSON.stringify(b.size)!==JSON.stringify(ob.size))&&resizeSweep(o,ob,e,b))throw Error('Redimensionamento bloqueado: '+e.name+' × '+b.name);
  if(a0&&b0&&o&&ob&&(e.rotationY!==o.rotationY||b.rotationY!==ob.rotationY||e.position.some((v,i)=>Math.abs(v-o.position[i]-(b.position[i]-ob.position[i]))>EPS))&&angularSweep(o,ob,e,b,{boxA:a0,boxB:b0}))throw Error('Trajetória bloqueada: '+e.name+' × '+b.name);
  }}
  return after;
 }
-const api={solid,bounds,volume,overlap,swept,translationBlocked,crosses,intersections,nestedShells,inspect,validSurface,convex,convexSweep,pairVolume,angularSweep,place,audit,validateEdit};if(typeof module!=='undefined')module.exports=api;else root.SGSolid=api;
+const api={solid,bounds,volume,overlap,swept,translationBlocked,crosses,intersections,nestedShells,inspect,validSurface,convex,convexSweep,pairVolume,angularSweep,resizeSweep,place,audit,validateEdit};if(typeof module!=='undefined')module.exports=api;else root.SGSolid=api;
 })(globalThis);
