@@ -93,5 +93,45 @@ function splitEdge(m,a,b,factor=.5){
 function pickEdge(points,edges,x,y,tolerance=10){
  let best=null;for(let i=0;i<edges.length;i++){const [a,b]=edges[i].map(j=>points[j]);if(![a,b].every(p=>p&&p.every(Number.isFinite)&&p[2]>.1))continue;const dx=b[0]-a[0],dy=b[1]-a[1],d2=dx*dx+dy*dy;if(d2<1e-8)continue;const t=Math.max(0,Math.min(1,((x-a[0])*dx+(y-a[1])*dy)/d2)),d=Math.hypot(x-a[0]-t*dx,y-a[1]-t*dy),depth=1/((1-t)/a[2]+t/b[2]);if(d<=tolerance&&(!best||d<best.d-2||(Math.abs(d-best.d)<=2&&depth<best.depth)))best={index:i,d,depth};}return best?.index??null;
 }
-const api={box,subdivide,moveVertex,stone,topology,sculpt,worldVertices,pickVertex,strokeSamples,insetFace,pickFace,extrudeFace,splitEdge,pickEdge};if(typeof module!=='undefined')module.exports=api;else root.SGMesh=api;
+// Extrude a connected planar disk as one cap, with walls only on its boundary.
+function extrudeRegion(m,indices,distance){
+ if(!Array.isArray(indices)||indices.length<2||indices.length>8192||new Set(indices).size!==indices.length||indices.some(i=>!Number.isInteger(i)||!m.faces[i])||!Number.isFinite(distance)||Math.abs(distance)<.0001||Math.abs(distance)>.5)throw Error('Região ou distância inválida');
+ const selected=new Set(indices),edges=new Map(),verts=new Set(),faceNormals=new Map(),adj=new Map(indices.map(i=>[i,[]]));
+ const key=(a,b)=>[Math.min(a,b),Math.max(a,b)].join(':');
+ const all=new Map();
+ for(let i=0;i<m.faces.length;i++){const f=m.faces[i];for(let j=0;j<3;j++){const a=f[j],b=f[(j+1)%3],k=key(a,b);if(!all.has(k))all.set(k,[]);all.get(k).push({a,b,i});}}
+ const first=m.faces[indices[0]].map(i=>m.vertices[i]),n=cross(sub(first[1],first[0]),sub(first[2],first[0])),len=norm(n);if(len<1e-10)throw Error('Face degenerada');const normal=n.map(x=>x/len);
+ for(const i of indices){const f=m.faces[i],p=f.map(j=>m.vertices[j]),v=cross(sub(p[1],p[0]),sub(p[2],p[0])),l=norm(v);if(l<1e-10||dot(v,normal)/l<.999999||p.some(x=>Math.abs(dot(sub(x,first[0]),normal))>1e-6))throw Error('Selecione faces coplanares com mesma orientação');
+  for(let j=0;j<3;j++){const a=f[j],b=f[(j+1)%3],k=key(a,b);verts.add(a);if(!edges.has(k))edges.set(k,[]);edges.get(k).push({a,b,i});}}
+ const boundary=[];
+ for(const [k,es] of edges){const incident=all.get(k);if(incident.length!==2||incident[0].a!==incident[1].b||es.length>2)throw Error('Região exige malha fechada e orientada');
+  if(es.length===2){adj.get(es[0].i).push(es[1].i);adj.get(es[1].i).push(es[0].i);}
+  else{const e=es[0],other=incident.find(v=>!selected.has(v.i));if(!other)throw Error('Borda inválida');
+   // Inward motion along an adjacent face would produce overlapping side walls.
+   if(distance<0){const q=m.faces[other.i].map(j=>m.vertices[j]),v=cross(sub(q[1],q[0]),sub(q[2],q[0]));if(Math.abs(dot(v,normal))<=norm(v)*1e-6)throw Error('Aplique inset antes de rebaixar esta borda');}
+   boundary.push(e);}}
+ const visited=new Set([indices[0]]),queue=[indices[0]];for(let i=0;i<queue.length;i++)for(const j of adj.get(queue[i]))if(!visited.has(j)){visited.add(j);queue.push(j);}if(visited.size!==indices.length)throw Error('Região deve ser conectada por arestas');
+ const next=new Map(),incoming=new Set();for(const {a,b} of boundary){if(next.has(a)||incoming.has(b))throw Error('Contorno ramificado');next.set(a,b);incoming.add(b);}
+ if(!boundary.length)throw Error('Região sem contorno');let v=boundary[0].a,steps=0;do{v=next.get(v);if(v===undefined||++steps>boundary.length)throw Error('Contorno inválido');}while(v!==boundary[0].a);if(steps!==boundary.length)throw Error('Região com múltiplos contornos não suportada');
+ const boundaryVerts=new Set(next.keys()),external=new Set(m.faces.flatMap((f,i)=>selected.has(i)?[]:f));for(const v of verts)if(!boundaryVerts.has(v)&&external.has(v))throw Error('Vértice interno compartilhado fora da região');
+ if(m.vertices.length+boundaryVerts.size>4096||m.faces.length+boundary.length*2>8192)throw Error('Limite de topologia');
+ const vertices=m.vertices.map(v=>v.slice()),map=new Map();for(const i of verts){const p=m.vertices[i].map((x,j)=>x+normal[j]*distance);if(p.some((x,j)=>x<(j===1?0:-.5)-1e-10||x>(j===1?1:.5)+1e-10))throw Error('Extrusão fora dos limites da peça');const q=p.map((x,j)=>Math.max(j===1?0:-.5,Math.min(j===1?1:.5,x)));if(boundaryVerts.has(i)){map.set(i,vertices.length);vertices.push(q);}else{map.set(i,i);vertices[i]=q;}}
+ const faces=m.faces.map((f,i)=>selected.has(i)?f.map(j=>map.get(j)):f.slice());for(const {a,b} of boundary)faces.push([a,b,map.get(b)],[a,map.get(b),map.get(a)]);
+ const result={vertices,faces};if(topology(result).degenerate)throw Error('Extrusão gerou face degenerada');return result;
+}
+// Reflect a whole mesh about its local midplane, correcting triangle winding.
+function mirror(m,axis){
+ if(![0,1,2].includes(axis))throw Error('Eixo de espelhamento inválido');
+ return {vertices:m.vertices.map(v=>v.map((x,j)=>j===axis?(axis===1?1-x:-x):x)),faces:m.faces.map(([a,b,c])=>[a,c,b])};
+}
+// Edit existing symmetric vertex pairs; do not guess when pairing is ambiguous.
+function symmetricMove(m,index,target,axis=0,tolerance=1e-5){
+ if(![0,1,2].includes(axis)||!Number.isFinite(tolerance)||tolerance<=0||tolerance>.001)throw Error('Simetria inválida');
+ const validated=moveVertex(m,index,target),reflect=v=>v.map((x,j)=>j===axis?(axis===1?1-x:-x):x),p=m.vertices[index],opposite=reflect(p),matches=m.vertices.map((v,i)=>norm(sub(v,opposite))<=tolerance?i:-1).filter(i=>i>=0);
+ if(matches.length!==1)throw Error('Par simétrico ausente ou ambíguo');
+ const pair=matches[0];if(pair===index){if(Math.abs(target[axis]-(axis===1?.5:0))>1e-10)throw Error('Vértice central deve permanecer no plano de simetria');}else{validated.vertices[pair]=reflect(target);}
+ for(const f of m.faces){const [a,b,c]=f.map(i=>m.vertices[i]),[d,e,g]=f.map(i=>validated.vertices[i]),before=cross(sub(b,a),sub(c,a)),after=cross(sub(e,d),sub(g,d));if(norm(after)<1e-10||dot(before,after)<=0)throw Error('Simetria bloquearia ou inverteria uma face');}
+ return validated;
+}
+const api={box,subdivide,moveVertex,stone,topology,sculpt,worldVertices,pickVertex,strokeSamples,insetFace,pickFace,extrudeFace,splitEdge,pickEdge,extrudeRegion,mirror,symmetricMove};if(typeof module!=='undefined')module.exports=api;else root.SGMesh=api;
 })(globalThis);
