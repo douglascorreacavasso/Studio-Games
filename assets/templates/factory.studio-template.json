@@ -1,0 +1,10 @@
+{
+  "schema": "studio.games.template/1",
+  "template": "factory",
+  "name": "Fábrica de circuitos",
+  "dimension": "2D",
+  "params": {
+    "time": 90,
+    "target": 12
+  }
+}
