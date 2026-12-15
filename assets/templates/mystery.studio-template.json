@@ -1,0 +1,14 @@
+{
+  "schema": "studio.games.template/1",
+  "template": "mystery",
+  "name": "Arquivo de sinais",
+  "dimension": "2D",
+  "params": {
+    "code": [
+      2,
+      1,
+      3
+    ],
+    "attempts": 3
+  }
+}
