@@ -1,0 +1,11 @@
+{
+  "schema": "studio.games.template/1",
+  "template": "platform",
+  "name": "Ilhas e moedas",
+  "dimension": "2D",
+  "params": {
+    "speed": 210,
+    "jump": 410,
+    "gravity": 900
+  }
+}
