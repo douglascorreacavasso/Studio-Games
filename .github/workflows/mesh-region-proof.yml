@@ -1,0 +1,86 @@
+name: Mesh region and symmetry proof
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/mesh-region-proof.yml']
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: npm test
+      - run: pip install playwright
+      - run: python -m playwright install --with-deps chromium
+      - name: Verify actual mesh editing and capture evidence
+        run: |
+          mkdir -p region-evidence
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as p:
+              b=p.chromium.launch(args=['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+              page=b.new_page(viewport={'width':1440,'height':1000})
+              errors=[]
+              page.on('pageerror',lambda e:errors.append(str(e)))
+              page.goto((Path.cwd()/'oficina.html').as_uri())
+              def click(name):page.get_by_role('button',name=name,exact=True).click()
+              def snapshot():
+                  with page.expect_download() as d:
+                      page.locator('#save').click()
+                  raw=json.loads(Path(d.value.path()).read_text(encoding='utf-8'))
+                  return next(l['scene'] for l in raw['levels'] if l['id']==raw['active'])
+              def mesh(p):return next(e['mesh'] for e in p['entities'] if e['id'].startswith('pedra-'))
+              def shot(name):
+                  page.wait_for_timeout(350)
+                  page.screenshot(path=f'region-evidence/{name}.png')
+              page.locator('[data-tab="quality"]').click()
+              click('Criar parede de pedras (nova cena)')
+              click('Focar seleção')
+              assert page.locator('#mode').inner_text()=='WebGL'
+              click('Inset da face selecionada')
+              click('Subdividir triângulos ×4')
+              page.get_by_label('Faces da região (separadas por vírgula)',exact=True).fill('0,1,2,3')
+              click('Destacar região de faces')
+              original=snapshot()
+              shot('01-region')
+              page.get_by_label('Distância local de extrusão',exact=True).fill('-.005')
+              click('Extrudar região de faces')
+              edited=snapshot()
+              assert len(mesh(edited)['vertices'])==len(mesh(original)['vertices'])+6
+              assert len(mesh(edited)['faces'])==len(mesh(original)['faces'])+12
+              shot('02-extrusion')
+              page.get_by_label('Eixo local de simetria',exact=True).select_option('0')
+              click('Espelhar malha inteira')
+              mirrored=snapshot()
+              for a,c in zip(mesh(edited)['vertices'],mesh(mirrored)['vertices']):
+                  assert abs(a[0]+c[0])<1e-9 and a[1:]==c[1:]
+              assert all([a[0],a[2],a[1]]==c for a,c in zip(mesh(edited)['faces'],mesh(mirrored)['faces']))
+              shot('03-mirror')
+              click('Desfazer')
+              assert snapshot()==edited
+              click('Desfazer')
+              assert snapshot()==original
+              click('Refazer')
+              click('Refazer')
+              assert snapshot()==mirrored
+              shot('04-redo')
+              assert not errors,errors
+              Path('region-evidence/results.json').write_text(json.dumps({'before':len(mesh(original)['faces']),'after':len(mesh(edited)['faces']),'undo_redo':True},indent=2))
+              b.close()
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mesh-region-evidence
+          path: region-evidence/
+          if-no-files-found: warn
