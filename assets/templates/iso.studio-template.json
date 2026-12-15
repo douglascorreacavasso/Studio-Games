@@ -1,0 +1,9 @@
+{
+  "schema": "studio.games.template/1",
+  "template": "iso",
+  "name": "Terraços do cristal",
+  "dimension": "2.5D",
+  "params": {
+    "time": 45
+  }
+}
