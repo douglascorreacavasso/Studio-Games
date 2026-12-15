@@ -3,15 +3,15 @@ function scene(){const p=C.blank('Laboratório PBR — pedra, madeira e metal');
 const add=(id,pos,size,asset,kind,scale=1)=>p.entities.push(C.entity(id,{name:id,position:pos,size,color:'#9d9385',surface:{kind,asset,roughness:.75,metallic:0,scale}}));
 // Identical front-facing geometry before/after; a window is an actual opening.
 for(const [id,x,y,w,h] of [['lado-esq',-1.65,0,2.1,3.3],['lado-dir',1.65,0,2.1,3.3],['peitoril',0,0,1.2,1.1],['verga',0,2.35,1.2,.95]])add('Parede '+id,[x,y,-1.5],[w,h,.55],'Bricks063','stone',.45);
-for(let i=0;i<5;i++){add('Tábua frontal '+i,[-2.7,i*.32,1.65],[1.8,.3,.13],'Planks011','wood',.8);add('Tábua lateral '+i,[-1.87,i*.32,2.4],[.13,.3,1.6],'Planks011','wood',.8);}
+for(let i=0;i<5;i++){add('Tábua frontal '+i,[-2.7,i*.32,1.65],[1.8,.3,.13],'Planks011','wood',.8);add('Tábua lateral '+i,[-1.87,i*.32,2.4575],[.13,.3,1.485],'Planks011','wood',.8);}
 add('Tampa caixa',[-2.7,1.6,2.4],[1.8,.16,1.6],'Planks011','wood',.8);
 add('Painel metálico',[2.1,0,1.5],[1.8,2,.16],'PaintedMetal015','metal',.8);
 return C.validate(p);}
 // Same corridor for every recipe; the geometry is not changed by a quality switch.
 function corridor(){const p=C.blank('Corredor de referência — dez níveis');p.area=24;p.render={style:'realistic',quality:'high'};p.environment.sky='#354556';p.environment.ground='#79746c';
 const add=(id,position,size,asset,kind,scale=.8,mesh)=>{const e=C.entity(id,{position,size,color:kind==='wood'?'#927354':kind==='metal'?'#767e83':'#9d9385',surface:{kind,asset,roughness:.75,metallic:0,scale}});if(mesh)e.mesh=mesh;p.entities.push(e);};
-for(const side of [-1,1]){add('Parede '+side,[side*2.35,0,2],[.6,3.2,16],'Bricks063','stone',.5);for(let z=-4;z<=8;z+=4)add('Pilar '+side+' '+z,[side*2,0,z],[.42,2.25,.65],'Bricks063','stone',.7);}
-add('Piso',[0,-.18,2],[4.3,.18,16],'Bricks063','stone',.7);add('Cobertura',[0,4.35,2],[5.2,.35,16],'Bricks063','stone',.6);add('Parede final',[0,0,10],[4.4,4.4,.55],'Bricks063','stone',.5);
+for(const side of [-1,1]){add('Parede '+side,[side*2.65,0,2],[.6,3.2,16],'Bricks063','stone',.5);for(let z=-4;z<=8;z+=4)add('Pilar '+side+' '+z,[side*2.14,0,z],[.42,2.2,.65],'Bricks063','stone',.7);}
+add('Piso',[0,-.18,2],[4.7,.18,16],'Bricks063','stone',.7);add('Cobertura',[0,4.55,2],[5.9,.35,16],'Bricks063','stone',.6);add('Parede final',[0,0,10],[4.7,4.55,.55],'Bricks063','stone',.5);
 for(let z=-4;z<=8;z+=4)for(let i=0;i<9;i++){
  const a=i*Math.PI/9,b=(i+1)*Math.PI/9,points=[[1.95*Math.cos(a),2.2+1.95*Math.sin(a)],[2.35*Math.cos(a),2.2+2.35*Math.sin(a)],[2.35*Math.cos(b),2.2+2.35*Math.sin(b)],[1.95*Math.cos(b),2.2+1.95*Math.sin(b)]];
  const minX=Math.min(...points.map(v=>v[0])),maxX=Math.max(...points.map(v=>v[0])),minY=Math.min(...points.map(v=>v[1])),maxY=Math.max(...points.map(v=>v[1])),w=maxX-minX,h=maxY-minY,mid=(maxX+minX)/2;
@@ -33,14 +33,14 @@ function masonry(seed=17,wear=.75){
   const height=.46,y=row*height,w=right-left;
   const count=Math.max(1,Math.round(w/(.70+(row%2)*.13)));
   let cuts=[left];for(let i=1;i<count;i++){const shift=Math.sin(seed*.19+row*3.17+i*7.37)*.13;cuts.push(left+w*i/count+shift);}cuts.push(right);
-  add('argamassa-'+row+'-'+left,[ (left+right)/2,y,-.13],[w,height,.23],{color:'#4b4941',surface:{kind:'solid',roughness:1,metallic:0,scale:1}});
+  add('argamassa-'+row+'-'+left,[(left+right)/2,y,-.36],[w,height,.23],{color:'#4b4941',surface:{kind:'solid',roughness:1,metallic:0,scale:1}});
   for(let i=0;i<count;i++){
    const x=(cuts[i]+cuts[i+1])/2,stoneSeed=seed+serial++,depth=.48+Math.sin(stoneSeed*2.17)*.065;
    add('pedra-'+stoneSeed,[x,y+.009,.04],[cuts[i+1]-cuts[i]-.018,height-.018,depth],{color:['#9b9588','#817d71','#a9a292','#77786e'][stoneSeed%4],mesh:M.stone(stoneSeed,wear),surface:{kind:'stone',asset:'Rock030',roughness:.88,metallic:0,scale:1.4,...(row<2||stoneSeed%5===0?{layer:{asset:'Ground037',amount:row<2?.85:.4,scale:1.5,metallic:0}}:{})}});
   }
  }
  for(let row=0;row<8;row++){if(row>=2&&row<=4){segment(-3,-.7,row);segment(.7,3,row);}else segment(-3,3,row);}
- add('peitoril',[0,.83,.09],[1.53,.10,.72],{color:'#8f8979',mesh:M.stone(seed+500,wear*.45),surface:{kind:'stone',asset:'Rock030',roughness:.8,metallic:0,scale:1}});
+ add('peitoril',[0,.92,.09],[1.39,.10,.72],{color:'#8f8979',mesh:M.stone(seed+500,wear*.45),surface:{kind:'stone',asset:'Rock030',roughness:.8,metallic:0,scale:1}});
  add('pavimento',[0,-.09,0],[8,.08,5],{color:'#68675d',role:'environment',surface:{kind:'stone',asset:'Bricks063',roughness:.9,metallic:0,scale:.7}});
  return C.validate(p);
 }
