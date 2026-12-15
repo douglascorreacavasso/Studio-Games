@@ -11,9 +11,20 @@ const catalog=[
 {id:'maze',name:'Labirinto das chaves',dimension:'2D',genre:'exploração top-down',description:'Contorne as paredes, encontre a chave e abra a saída.',controls:'Setas',defaults:{speed:185,time:45}}
 ];
 const bounds={speed:[60,350],time:[5,120],jump:[280,550],gravity:[200,1200],impulse:[150,360],gap:[130,230],power:[220,600],angle:[15,75],projectile:[250,750],enemySpeed:[15,100],teeth:[8,24],drive:[10,60],attempts:[1,5]};
-function validate(p){const c=catalog.find(x=>x.id===p?.template);if(!c||p.schema!=='studio.games.template/1'||typeof p.name!=='string'||!p.name.trim()||p.name.length>100||p.dimension!==c.dimension||!p.params||Array.isArray(p.params)||Object.keys(p.params).length!==Object.keys(c.defaults).length)throw Error('Modelo inválido');for(const k of Object.keys(c.defaults)){const v=p.params[k];if(k==='code'){if(!Array.isArray(v)||v.length!==3||v.some(n=>![1,2,3].includes(n)))throw Error('Código inválido');}else if(!Number.isFinite(v)||v<bounds[k][0]||v>bounds[k][1]||(['teeth','attempts'].includes(k)&&!Number.isInteger(v)))throw Error('Parâmetro inválido: '+k);}return p;}
+function validate(p){const c=catalog.find(x=>x.id===p?.template);if(!c||p.schema!=='studio.games.template/1'||typeof p.name!=='string'||!p.name.trim()||p.name.length>100||p.dimension!==c.dimension||!p.params||Array.isArray(p.params)||Object.keys(p.params).length!==Object.keys(c.defaults).length)throw Error('Modelo inválido');for(const k of Object.keys(c.defaults)){const v=p.params[k];if(k==='code'){if(!Array.isArray(v)||v.length!==3||v.some(n=>![1,2,3].includes(n)))throw Error('Código inválido');}else if(!Number.isFinite(v)||v<bounds[k][0]||v>bounds[k][1]||(['teeth','attempts'].includes(k)&&!Number.isInteger(v)))throw Error('Parâmetro inválido: '+k);}if(p.layout!==undefined)validateLayout(p.template,p.layout);return p;}
 function template(id){const c=catalog.find(x=>x.id===id);if(!c)throw Error('Modelo desconhecido');return validate({schema:'studio.games.template/1',template:id,name:c.name,dimension:c.dimension,params:clone(c.defaults)});}
 const rect=(x,y,w,h)=>({x,y,w,h}),overlap=(a,b)=>a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y;
+const editable=['line','platform','maze'];
+function validateLayout(id,l){
+ if(!editable.includes(id)||!l||Object.keys(l).some(k=>!['player','solids','items','goal'].includes(k)))throw Error('Layout não suportado');
+ const valid=b=>b&&Object.keys(b).length===4&&['x','y','w','h'].every(k=>Number.isFinite(b[k]))&&b.x>=0&&b.y>=0&&b.w>=8&&b.h>=8&&b.x+b.w<=W&&b.y+b.h<=H;
+ if(!valid(l.player)||!Array.isArray(l.solids)||l.solids.length>100||!Array.isArray(l.items)||!l.items.length||l.items.length>100||![...l.solids,...l.items].every(valid)||(id==='line'?l.goal!==null||l.solids.length!==0:!valid(l.goal)))throw Error('Layout inválido ou fora do mapa');
+ if(id==='line'&&(l.player.y!==213||l.player.h!==24||l.items.some(b=>b.y!==211||b.h!==28)))throw Error('Respeite o eixo único');
+ const objects=[l.player,...l.items,...(l.goal?[l.goal]:[])];
+ if(objects.some(b=>l.solids.some(o=>overlap(b,o)))||l.solids.some((b,i)=>l.solids.slice(i+1).some(o=>overlap(b,o)))||objects.some((b,i)=>objects.slice(i+1).some(o=>overlap(b,o))))throw Error('Objetos sobrepostos no layout');
+ return l;
+}
+function layout(p){if(!editable.includes(p.template))throw Error('Modelo sem editor de mapa');const s=create(p);return clone({player:s.player,solids:s.solids,items:s.items,goal:s.goal||null});}
 function create(p){validate(p);const s={project:clone(p),status:'playing',tick:0,t:0,score:0,player:rect(40,200,24,24),vx:0,vy:0,solids:[],items:[],bullets:[],last:{},acc:0};switch(p.template){
 case 'line':s.player=rect(40,213,24,24);s.items=[150,300,450].map(x=>rect(x,211,18,28));s.hazard=rect(365,205,24,40);s.hazardActive=false;break;
 case 'platform':s.player=rect(40,336,24,24);s.solids=[rect(0,360,300,90),rect(365,360,435,90),rect(470,270,100,16),rect(610,210,110,16)];s.items=[rect(150,330,18,18),rect(440,330,18,18)];s.goal=rect(750,302,18,58);s.grounded=true;break;
@@ -23,7 +34,7 @@ case 'shooter':s.player=rect(387,395,26,26);s.items=[140,390,640].map(x=>rect(x,
 case 'gears':s.slots=[false,false];s.tested=false;s.angles=[0,0,0,0];break;
 case 'mystery':s.sequence=[];s.attempts=p.params.attempts;break;
 case 'maze':s.player=rect(35,40,20,20);s.solids=[rect(200,0,24,300),rect(400,150,24,300),rect(600,0,24,300)];s.items=[rect(300,365,22,22)];s.goal=rect(742,35,35,40);break;
-}return s;}
+}if(p.layout){const l=clone(p.layout);s.player=l.player;s.solids=l.solids;s.items=l.items;s.goal=l.goal;if(p.template==='platform')s.grounded=s.solids.some(b=>Math.abs(s.player.y+s.player.h-b.y)<1e-7&&s.player.x+s.player.w>b.x&&s.player.x<b.x+b.w);}return s;}
 function move(s,axis,delta){const e=s.player,k=axis==='x'?'w':'h',other=axis==='x'?'y':'x',ok=axis==='x'?'h':'w';let next=e[axis]+delta,hit=false;for(const b of s.solids){if(e[other]+e[ok]<=b[other]||e[other]>=b[other]+b[ok])continue;if(delta>0&&e[axis]+e[k]<=b[axis]+1e-7&&next+e[k]>b[axis]){next=Math.min(next,b[axis]-e[k]);hit=true;}if(delta<0&&e[axis]>=b[axis]+b[k]-1e-7&&next<b[axis]+b[k]){next=Math.max(next,b[axis]+b[k]);hit=true;}}e[axis]=next;return hit;}
 function collect(s){s.items=s.items.filter(b=>{if(overlap(s.player,b)){s.score++;return false;}return true;});}
 function tick(s,input={}){if(s.status!=='playing')return s;const p=s.project.params,e=s.player,edge=k=>!!input[k]&&!s.last[k],x=(input.right?1:0)-(input.left?1:0),y=(input.down?1:0)-(input.up?1:0);s.tick++;s.t=s.tick*DT;
@@ -38,5 +49,5 @@ case 'mystery':for(let i=1;i<=3;i++)if(edge('n'+i)&&s.status==='playing'){s.sequ
 case 'maze':move(s,'x',x*p.speed*DT/(x&&y?Math.SQRT2:1));move(s,'y',y*p.speed*DT/(x&&y?Math.SQRT2:1));e.x=clamp(e.x,0,W-e.w);e.y=clamp(e.y,0,H-e.h);collect(s);if(!s.items.length&&overlap(e,s.goal))s.status='won';else if(s.t>=p.time)s.status='lost';break;
 }s.last={...input};return s;}
 function step(s,seconds,input={}){if(!Number.isFinite(seconds)||seconds<0||seconds>.25)throw Error('Passo inválido');s.acc+=seconds;while(s.acc+1e-10>=DT){s.acc-=DT;tick(s,input);}return s;}
-const api={catalog,template,validate,create,tick,step,overlap,W,H,DT};if(typeof module!=='undefined')module.exports=api;else root.SGTemplates=api;
+const api={catalog,template,validate,create,tick,step,overlap,editable,layout,validateLayout,W,H,DT};if(typeof module!=='undefined')module.exports=api;else root.SGTemplates=api;
 })(globalThis);
