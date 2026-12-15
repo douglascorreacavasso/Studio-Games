@@ -1,0 +1,11 @@
+{
+  "schema": "studio.games.template/1",
+  "template": "shooter",
+  "name": "Defesa estelar",
+  "dimension": "2D",
+  "params": {
+    "speed": 260,
+    "projectile": 500,
+    "enemySpeed": 42
+  }
+}
