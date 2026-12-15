@@ -57,7 +57,7 @@ function rigForm(host,p,e){
  const movement=field(host,'Movimento da biblioteca','walk','select',Object.keys(SGRig.library));for(const o of movement.options)o.textContent=({idle:'Repouso animado',walk:'Caminhada',run:'Corrida',wave:'Aceno',crouch:'Agachar',reach:'Alcançar',jump:'Salto (pose)',aim:'Mirar (pose)',react:'Reação',shoot:'Ação de disparo virtual'})[o.value];
  const draftId=store.workspace().active+'/'+e.id,base=JSON.stringify(e.rig.motion||null);
  if(motionDraft?.id!==draftId||motionDraft.base!==base)motionDraft={id:draftId,base,text:JSON.stringify(e.rig.motion?.clip||SGRig.clip('walk'),null,2)};
- const mode=field(host,'Modo de movimento',e.rig.motion?.mode||'clip','select',['clip','auto']),rate=field(host,'Velocidade de reprodução',e.rig.motion?.speed??1,'number'),timeline=field(host,'Nós de pose do movimento (JSON)',motionDraft.text,'textarea');
+ const mode=field(host,'Modo de movimento',e.rig.motion?.mode||'clip','select',['clip','auto']),rate=field(host,'Velocidade de reprodução',e.rig.motion?.speed??1,'number'),gait=field(host,'Locomoção automática',e.rig.motion?.gait||'walk','select',['walk','run']),timeline=field(host,'Nós de pose do movimento (JSON)',motionDraft.text,'textarea');
  const track=mk('div');track.className='motion-timeline';track.setAttribute('aria-label','Linha do tempo de poses');host.append(track);
  const seek=field(host,'Tempo da linha do tempo (s)',0,'range');seek.min=0;seek.step=.001;
  const cursor=mk('p','0,000 s');cursor.setAttribute('aria-live','off');host.append(cursor);
@@ -77,19 +77,19 @@ function rigForm(host,p,e){
  button(host,'Redimensionar duração dos nós',()=>setClip(SGRig.resizeClip(readClip(),num(duration))));
  host.append(mk('p','Prévia isolada: não altera a cena salva. Os nós editados ficam em rascunho até Salvar movimento editável.'));
  button(host,'Carregar movimento da biblioteca',()=>setClip(SGRig.clip(movement.value)));
- button(host,'Salvar movimento editável',()=>edit(q=>{const o=q.entities.find(x=>x.id===e.id);o.rig.motion={mode:mode.value,speed:num(rate),clip:JSON.parse(timeline.value)};}));
+ button(host,'Salvar movimento editável',()=>edit(q=>{const o=q.entities.find(x=>x.id===e.id);o.rig.motion={mode:mode.value,speed:num(rate),gait:gait.value,clip:JSON.parse(timeline.value)};}));
  button(host,'Parar reprodução automática',()=>edit(q=>{delete q.entities.find(x=>x.id===e.id).rig.motion;}));
  const nodeTime=field(host,'Tempo do novo nó (s)',.5,'number');
  button(host,'Gravar pose atual no nó',()=>{const c=JSON.parse(timeline.value),t=num(nodeTime);if(!SGRig.validClip(c)||!Number.isFinite(t)||t<0||t>c.duration)throw Error('Tempo fora do clipe');const keys=c.keys.filter(k=>Math.abs(k.t-t)>1e-8);keys.push({t,pose:C.clone(e.rig.pose)});c.keys=keys.sort((a,b)=>a.t-b.t);if(!SGRig.validClip(c))throw Error('Nós inválidos');setClip(c);});
  const eventName=field(host,'Evento do movimento','interact');button(host,'Acrescentar evento ao nó',()=>{const c=JSON.parse(timeline.value);c.events=[...(c.events||[]),{t:num(nodeTime),name:eventName.value.trim()}].sort((a,b)=>a.t-b.t);if(!SGRig.validClip(c))throw Error('Evento inválido');setClip(c);});
  const sampleTime=field(host,'Tempo para prévia da pose (s)',.25,'number');button(host,'Visualizar nó interpolado',()=>edit(q=>{q.entities.find(x=>x.id===e.id).rig.pose=SGRig.sample(JSON.parse(timeline.value),num(sampleTime));}));
- host.append(mk('p','Use Simular para reproduzir. Modo auto alterna repouso e caminhada conforme deslocamento; modo clip reproduz os nós editados. Salto e mira são gestos, sem impulso físico ou disparo.'));
+ host.append(mk('p','Use Simular para reproduzir. Modo auto alterna repouso e caminhada ou corrida conforme deslocamento; modo clip reproduz os nós editados. Salto e mira são gestos, sem impulso físico ou disparo.'));
  host.append(mk('p','A malha usa pesos de até quatro ossos por vértice, com hierarquia de rotação. Colisão continua pela caixa do ator; sem IK ou retopologia anatômica. Desvincule antes de modificar a topologia.'));
 }
 function taskForm(host,p,a){
  host.append(mk('h3','Objetivos autônomos do NPC'));
  const tasks=field(host,'Sequência de objetivos (JSON)',JSON.stringify(a.tasks||[],null,2),'textarea');
- const target=vector(host,'Destino XYZ',a.home),radius=field(host,'Raio para concluir objetivo',1.2,'number'),item=field(host,'Item a buscar',p.entities.find(e=>e.role==='item')?.id||'','select',p.entities.filter(e=>e.role==='item').map(e=>e.id)),motion=field(host,'Ação do objetivo','wave','select',Object.keys(SGRig.library)),seconds=field(host,'Duração da ação (s)',1.6,'number');
+ const target=vector(host,'Destino XYZ',a.home),radius=field(host,'Raio para concluir objetivo',1.2,'number'),item=field(host,'Item a buscar',p.entities.find(e=>e.role==='item')?.id||'','select',p.entities.filter(e=>e.role==='item').map(e=>e.id)),motion=field(host,'Ação do objetivo','wave','select',[...Object.keys(SGRig.library),...(p.entities.find(e=>e.id===a.id)?.rig?.motion?['custom']:[])]),seconds=field(host,'Duração da ação (s)',1.6,'number');
  function addTask(t){const list=JSON.parse(tasks.value);if(!Array.isArray(list))throw Error('Lista de objetivos inválida');list.push(t);tasks.value=JSON.stringify(list,null,2);}
  button(host,'Acrescentar destino',()=>addTask({kind:'goto',position:target(),radius:num(radius)}));
  button(host,'Acrescentar coleta',()=>addTask({kind:'collect',target:item.value,radius:num(radius)}));
