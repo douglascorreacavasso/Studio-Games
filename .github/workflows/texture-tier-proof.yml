@@ -1,0 +1,120 @@
+name: Texture ten-tier visual proof
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/texture-tier-proof.yml']
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: npm test
+      - run: |
+          mkdir -p texture-evidence
+          for id in Bricks063 Bricks099 Planks011 PaintedMetal015 PaintedMetal006 Fabric001 Ground037 Rock030; do
+            node scripts/generate-texture.cjs "$id" 256 texture-evidence/maps > /dev/null
+          done
+          node scripts/generate-texture.cjs Bricks063 1024 texture-evidence/maps > texture-evidence/brick-1k-manifest.json
+      - run: pip install playwright pillow
+      - run: python -m playwright install --with-deps chromium
+      - name: Render all ten requested tiers and verify effective map channels
+        run: |
+          python - <<'PY'
+          import json, hashlib
+          from pathlib import Path
+          from PIL import Image, ImageChops, ImageStat, ImageDraw
+          from playwright.sync_api import sync_playwright
+          out=Path('texture-evidence')
+          for manifest in out.glob('maps/*/*/material.json'):
+              data=json.loads(manifest.read_text())
+              for k,v in data['maps'].items():
+                  f=manifest.parent/v
+                  assert Image.open(f).size==(data['resolution'],)*2
+                  assert hashlib.sha256(f.read_bytes()).hexdigest()==data['sha256'][k]
+          with sync_playwright() as p:
+              b=p.chromium.launch(args=['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+              page=b.new_page(viewport={'width':1440,'height':1000})
+              page.set_default_timeout(120000)
+              errors=[]
+              page.on('pageerror',lambda e:errors.append(str(e)))
+              page.goto((Path.cwd()/'oficina.html').as_uri())
+              scene=page.evaluate("""() => {const p=SGCore.blank('Texturas — comparação controlada');p.area=8;p.environment.sky='#566577';p.environment.ground='#57534c';p.render={style:'realistic',quality:'low',level:1};p.entities=[SGCore.entity('brick',{name:'Alvenaria',position:[-2.05,0,0],size:[1.85,2.5,.4],color:'#a28a73',surface:{kind:'stone',asset:'Bricks063',scale:.75,roughness:.8,metallic:0,textureSeed:42,layer:{asset:'Ground037',amount:.9,scale:1.5,metallic:0}}}),SGCore.entity('wood',{name:'Madeira',position:[0,0,0],size:[1.85,2.5,.4],color:'#94704a',surface:{kind:'wood',asset:'Planks011',scale:.7,roughness:.7,metallic:0}}),SGCore.entity('metal',{name:'Metal oxidado',position:[2.05,0,0],size:[1.85,2.5,.4],color:'#87949b',surface:{kind:'metal',asset:'PaintedMetal015',scale:.65,roughness:.45,metallic:.5}})];return SGCore.validate(p);}""")
+              page.locator('#file').set_input_files({'name':'texture-scene.json','mimeType':'application/json','buffer':json.dumps(scene).encode()})
+              page.locator('[data-tab="quality"]').click()
+              page.get_by_role('button',name='Visão geral',exact=True).click()
+              assert page.locator('#mode').inner_text()=='WebGL'
+              reports=[]
+              def click(n):page.get_by_role('button',name=n,exact=True).click()
+              def get_audit():
+                  with page.expect_download() as d:click('Exportar auditoria de texturas JSON')
+                  return json.loads(Path(d.value.path()).read_text(encoding='utf-8'))
+              def shot(n):
+                  page.wait_for_timeout(600)
+                  page.locator('#view').screenshot(path=str(out/n))
+              for level in range(1,11):
+                  page.get_by_label('Nível de malha e material',exact=True).select_option(str(level))
+                  click('Aplicar nível gráfico')
+                  shot(f'N{level:02d}.png')
+                  report=get_audit()
+                  assert report['requested']==level
+                  assert len(report['materials'])==(4 if level>=7 else 3)
+                  assert all(m['ready'] for m in report['materials']),report
+                  assert all(m['previewLevel']==min(level,7) for m in report['materials'])
+                  if level>=8:assert all(not m['requestedSatisfied'] and m['requiresExternal'] for m in report['materials'])
+                  if level==4:assert all(m['actualResolution']==1024 and 'normal' in m['activeChannels'] for m in report['materials'])
+                  reports.append(report)
+                  if level==4:
+                      page.get_by_label('Intensidade normal',exact=True).fill('0')
+                      click('Salvar ajustes da receita')
+                      shot('N04-normal-off.png')
+                      page.get_by_label('Intensidade normal',exact=True).fill('1')
+                      click('Salvar ajustes da receita')
+                  if level==6:
+                      page.get_by_label('Microdetalhe (WebGL e Blender)',exact=True).fill('0')
+                      click('Salvar ajustes da receita')
+                      shot('N06-micro-off.png')
+                      page.get_by_label('Microdetalhe (WebGL e Blender)',exact=True).fill('.22')
+                      click('Salvar ajustes da receita')
+              with page.expect_download() as d:page.locator('#save').click()
+              w=json.loads(Path(d.value.path()).read_text(encoding='utf-8'))
+              saved=next(l['scene'] for l in w['levels'] if l['id']==w['active'])
+              assert saved['entities']==scene['entities']
+              assert not errors,errors
+              b.close()
+          def difference(a,b):
+              x=Image.open(out/a).convert('RGB');y=Image.open(out/b).convert('RGB')
+              diff=ImageChops.difference(x,y)
+              return round(sum(ImageStat.Stat(diff).mean)/3,5)
+          diffs={'N4_normal_on_off':difference('N04.png','N04-normal-off.png'),'N6_micro_on_off':difference('N06.png','N06-micro-off.png')}
+          assert diffs['N4_normal_on_off']>.01,diffs
+          assert diffs['N6_micro_on_off']>.001,diffs
+          for i in range(1,7):diffs[f'N{i}_N{i+1}']=difference(f'N{i:02d}.png',f'N{i+1:02d}.png')
+          assert all(diffs[f'N{i}_N{i+1}']>.001 for i in range(1,7)),diffs
+          (out/'tier-report.json').write_text(json.dumps({'tiers':reports,'pixel_mean_absolute_differences':diffs,'geometry_unchanged':True},indent=2))
+          (out/'scene.json').write_text(json.dumps(saved,indent=2))
+          thumb=(480,310);sheet=Image.new('RGB',(thumb[0]*2,(thumb[1]+28)*5),'#17212b');draw=ImageDraw.Draw(sheet)
+          for i in range(1,11):
+              img=Image.open(out/f'N{i:02d}.png').convert('RGB');img.thumbnail(thumb);x=((i-1)%2)*thumb[0];y=((i-1)//2)*(thumb[1]+28)
+              sheet.paste(img,(x+(thumb[0]-img.width)//2,y));draw.text((x+12,y+thumb[1]+5),f'N{i}'+(' - preview N7 / offline required' if i>=8 else ''),fill='white')
+          sheet.save(out/'ten-levels.jpg',quality=92)
+          # Contact sheet of the actual exported albedo maps.
+          atlas=Image.new('RGB',(1024,568),'#17212b');draw=ImageDraw.Draw(atlas)
+          for i,d in enumerate(sorted((out/'maps').iterdir())):
+              img=Image.open(d/'256'/'albedo.png').convert('RGB');x=(i%4)*256;y=(i//4)*284;atlas.paste(img,(x,y));draw.text((x+8,y+261),d.name,fill='white')
+          atlas.save(out/'material-atlas.jpg',quality=95)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: texture-tier-evidence
+          path: texture-evidence/
+          if-no-files-found: warn
