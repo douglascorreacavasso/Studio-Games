@@ -4,7 +4,7 @@
 const EPS=1e-8,sub=(a,b)=>a.map((v,i)=>v-b[i]),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],length=a=>Math.hypot(...a);
 const solid=e=>!e.collectedBy&&(e.collision==='solid'||(e.collision!=='decoration'&&e.role!=='environment'));
 function boxOf(v){return [[0,1,2].map(i=>Math.min(...v.map(p=>p[i]))),[0,1,2].map(i=>Math.max(...v.map(p=>p[i])))];}
-function bounds(e){const a=e.rotationY*Math.PI/180,c=Math.cos(a),s=Math.sin(a),[w,h,d]=e.size;if(e.mesh){const G=typeof module!=='undefined'?require('./geometry.js'):root.SGGeometry;return boxOf(G.worldVertices(e));}const rx=(Math.abs(c)*w+Math.abs(s)*d)/2,rz=(Math.abs(s)*w+Math.abs(c)*d)/2;return [[e.position[0]-rx,e.position[1],e.position[2]-rz],[e.position[0]+rx,e.position[1]+h,e.position[2]+rz]];}
+function bounds(e){const a=e.rotationY*Math.PI/180,c=Math.cos(a),s=Math.sin(a),[w,h,d]=e.size;if(e.mesh){const G=typeof module!=='undefined'?require('./geometry.js'):root.SGGeometry;return G.worldBounds(e);}const rx=(Math.abs(c)*w+Math.abs(s)*d)/2,rz=(Math.abs(s)*w+Math.abs(c)*d)/2;return [[e.position[0]-rx,e.position[1],e.position[2]-rz],[e.position[0]+rx,e.position[1]+h,e.position[2]+rz]];}
 function volume(a,b){const d=a[0].map((v,i)=>Math.min(a[1][i],b[1][i])-Math.max(v,b[0][i]));return d.every(v=>v>EPS)?d.reduce((s,v)=>s*v,1):0;}
 function overlap(a,b){return volume(a,b)>0;}
 // Swept AABB on pure translations: open intervals allow tangential contact.
