@@ -69,5 +69,29 @@ function pickFace(points,faces,x,y){
  }
  return best?.index??null;
 }
-const api={box,subdivide,moveVertex,stone,topology,sculpt,worldVertices,pickVertex,strokeSamples,insetFace,pickFace};if(typeof module!=='undefined')module.exports=api;else root.SGMesh=api;
+// Extrude a triangular cap along its oriented local normal. Reject out-of-bounds geometry.
+function extrudeFace(m,index,distance){
+ if(!Number.isInteger(index)||!m.faces[index]||!Number.isFinite(distance)||Math.abs(distance)<.0001||Math.abs(distance)>.5)throw Error('Extrusão: distância absoluta entre 0,0001 e 0,5');
+ if(m.vertices.length+3>4096||m.faces.length+6>8192)throw Error('Limite de topologia');
+ const f=m.faces[index],pts=f.map(i=>m.vertices[i]),n=cross(sub(pts[1],pts[0]),sub(pts[2],pts[0])),len=norm(n);
+ if(len<1e-10)throw Error('Face degenerada');
+ const vertices=m.vertices.map(v=>v.slice()),cap=pts.map(v=>{const q=v.map((x,j)=>x+n[j]/len*distance);if(q.some((x,j)=>x<(j===1?0:-.5)-1e-10||x>(j===1?1:.5)+1e-10))throw Error('Extrusão fora dos limites da peça; use distância menor ou negativa');const i=vertices.length;vertices.push(q.map((x,j)=>Math.max(j===1?0:-.5,Math.min(j===1?1:.5,x))));return i;});
+ const faces=m.faces.map(f=>f.slice());faces[index]=cap;
+ for(let i=0;i<3;i++){const j=(i+1)%3;faces.push([f[i],f[j],cap[j]],[f[i],cap[j],cap[i]]);}
+ const result={vertices,faces};if(topology(result).degenerate)throw Error('Extrusão gerou face degenerada');return result;
+}
+// Split all incident faces, avoiding T-junctions on shared edges.
+function splitEdge(m,a,b,factor=.5){
+ if(!Number.isInteger(a)||!Number.isInteger(b)||a===b||!m.vertices[a]||!m.vertices[b]||!Number.isFinite(factor)||factor<=.001||factor>=.999)throw Error('Divisão de aresta inválida');
+ const incident=m.faces.filter(f=>f.includes(a)&&f.includes(b)).length;
+ if(!incident||incident>2)throw Error('Aresta inexistente ou não-manifold');
+ if(m.vertices.length+1>4096||m.faces.length+incident>8192)throw Error('Limite de topologia');
+ const vertices=m.vertices.map(v=>v.slice()),mid=vertices.length;vertices.push(vertices[a].map((x,i)=>x+(vertices[b][i]-x)*factor));
+ const faces=[];for(const f of m.faces){if(!f.includes(a)||!f.includes(b)){faces.push(f.slice());continue;}for(let i=0;i<3;i++){const x=f[i],y=f[(i+1)%3],z=f[(i+2)%3];if((x===a&&y===b)||(x===b&&y===a)){faces.push([x,mid,z],[mid,y,z]);break;}}}
+ const result={vertices,faces};if(topology(result).degenerate)throw Error('Divisão gerou face degenerada');return result;
+}
+function pickEdge(points,edges,x,y,tolerance=10){
+ let best=null;for(let i=0;i<edges.length;i++){const [a,b]=edges[i].map(j=>points[j]);if(![a,b].every(p=>p&&p.every(Number.isFinite)&&p[2]>.1))continue;const dx=b[0]-a[0],dy=b[1]-a[1],d2=dx*dx+dy*dy;if(d2<1e-8)continue;const t=Math.max(0,Math.min(1,((x-a[0])*dx+(y-a[1])*dy)/d2)),d=Math.hypot(x-a[0]-t*dx,y-a[1]-t*dy),depth=1/((1-t)/a[2]+t/b[2]);if(d<=tolerance&&(!best||d<best.d-2||(Math.abs(d-best.d)<=2&&depth<best.depth)))best={index:i,d,depth};}return best?.index??null;
+}
+const api={box,subdivide,moveVertex,stone,topology,sculpt,worldVertices,pickVertex,strokeSamples,insetFace,pickFace,extrudeFace,splitEdge,pickEdge};if(typeof module!=='undefined')module.exports=api;else root.SGMesh=api;
 })(globalThis);
