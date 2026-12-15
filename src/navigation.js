@@ -1,12 +1,14 @@
 (function(root){'use strict';
 // Bounded 2D grid A* with conservative clearance and continuous segment checks.
 const dist=(a,b)=>Math.hypot(a[0]-b[0],a[2]-b[2]);
-function obstacles(p,e,pad=Math.hypot(e.size[0],e.size[2])/2+.04,ignore=null){
- return p.entities.filter(o=>o.id!==e.id&&o.id!==ignore&&(typeof module!=='undefined'?require('./solidity.js'):root.SGSolid).solid(o)&&!(o.group&&o.group===e.group)).map(o=>{const a=o.rotationY*Math.PI/180,c=Math.abs(Math.cos(a)),s=Math.abs(Math.sin(a)),w=(o.size[0]*c+o.size[2]*s)/2+pad,d=(o.size[0]*s+o.size[2]*c)/2+pad;return [o.position[0]-w,o.position[2]-d,o.position[0]+w,o.position[2]+d];});
+const S=typeof module!=='undefined'?require('./solidity.js'):root.SGSolid;
+function clearance(e){const b=S.bounds(e),r=Math.hypot(Math.max(Math.abs(b[0][0]-e.position[0]),Math.abs(b[1][0]-e.position[0])),Math.max(Math.abs(b[0][2]-e.position[2]),Math.abs(b[1][2]-e.position[2])));return Math.max(r,Math.hypot(e.size[0],e.size[2])/2)+.04;}
+function obstacles(p,e,pad=clearance(e),ignore=null){
+ return p.entities.filter(o=>o.id!==e.id&&o.id!==ignore&&S.solid(o)).map(o=>{const b=S.bounds(o);return [b[0][0]-pad,b[0][2]-pad,b[1][0]+pad,b[1][2]+pad];});
 }
 function clear(a,b,boxes){for(const [x,z,X,Z] of boxes){let low=0,high=1;for(const [j,min,max] of [[0,x,X],[2,z,Z]]){const v=b[j]-a[j];if(Math.abs(v)<1e-9){if(a[j]<min||a[j]>max){low=2;break;}}else{const t=(min-a[j])/v,u=(max-a[j])/v;low=Math.max(low,Math.min(t,u));high=Math.min(high,Math.max(t,u));if(low>high)break;}}if(low<=high&&low<=1&&high>=0)return false;}return true;}
 function plan(p,e,target,radius=.3,accept=()=>true){
- const boxes=obstacles(p,e),start=e.position,margin=Math.hypot(e.size[0],e.size[2])/2+.05,half=p.area/2-margin;
+ const boxes=obstacles(p,e),start=e.position,margin=clearance(e)+.01,half=p.area/2-margin;
  if(half<=0)return null;
  const inside=q=>Math.abs(q[0])<=half&&Math.abs(q[2])<=half,open=q=>inside(q)&&clear(q,q,boxes);
  if(dist(start,target)<=radius&&accept(start))return [];
@@ -23,5 +25,5 @@ function plan(p,e,target,radius=.3,accept=()=>true){
  // Shortcut only if the entire segment is unobstructed.
  const smooth=[];let at=start;for(let i=0;i<route.length;){let j=route.length-1;while(j>i&&!clear(at,route[j],boxes))j--;smooth.push(route[j]);at=route[j];i=j+1;}return smooth;
 }
-const api={plan,clear,obstacles,dist};if(typeof module!=='undefined')module.exports=api;else root.SGNav=api;
+const api={plan,clear,obstacles,dist,clearance};if(typeof module!=='undefined')module.exports=api;else root.SGNav=api;
 })(globalThis);
