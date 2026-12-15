@@ -1,0 +1,97 @@
+name: Solid geometry regression proof
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/solidity-proof.yml']
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: npm test
+      - run: pip install playwright
+      - run: python -m playwright install --with-deps chromium
+      - name: Reproduce and repair legacy overlapping body in the editor
+        run: |
+          mkdir -p solid-evidence
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as p:
+              b=p.chromium.launch(args=['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+              page=b.new_page(viewport={'width':1440,'height':1000})
+              errors=[]
+              page.on('pageerror',lambda e:errors.append(str(e)))
+              page.on('dialog',lambda d:d.accept())
+              page.goto((Path.cwd()/'oficina.html').as_uri())
+              def click(n):page.get_by_role('button',name=n,exact=True).click()
+              def snapshot():
+                  with page.expect_download() as d:
+                      page.locator('#save').click()
+                  raw=json.loads(Path(d.value.path()).read_text(encoding='utf-8'))
+                  return next(l['scene'] for l in raw['levels'] if l['id']==raw['active'])
+              def shot(n):
+                  page.wait_for_timeout(450)
+                  page.screenshot(path=f'solid-evidence/{n}-editor.png')
+                  page.locator('#view').screenshot(path=f'solid-evidence/{n}-canvas.png')
+              legacy=page.evaluate("""() => {const p=SGCore.blank('Auditoria do corpo legado');p.area=6;SGQuality.apply(p,4);p.entities=[SGCore.entity('body',{role:'character',body:'kinematic',size:[1.48,1.8,.65],color:'#a7bbc9',...SGRig.legacyBody()})];p.actors=[{id:'body',kind:'player',speed:2,initial:'idle',home:[0,0,0],route:[[0,0,0]],rules:[]}];return p;}""")
+              page.locator('#file').set_input_files({'name':'legacy.json','mimeType':'application/json','buffer':json.dumps(legacy).encode()})
+              page.locator('[data-tab="characters"]').click()
+              page.get_by_role('button',name='Reconstruir corpo como superfície única',exact=True).wait_for()
+              click('Focar seleção')
+              before=snapshot()
+              a=page.evaluate('p => SGSolid.inspect(p.entities[0].mesh)',before)
+              assert a['components']==8 and a['crossing']
+              assert page.locator('#mode').inner_text()=='WebGL'
+              shot('01-legacy')
+              page.locator('#play').click()
+              assert 'Corpo inválido' in page.locator('#log').inner_text()
+              shot('02-blocked-simulation')
+              click('Reconstruir corpo como superfície única')
+              repaired=snapshot()
+              c=page.evaluate('p => SGSolid.inspect(p.entities[0].mesh)',repaired)
+              assert c['components']==1 and not c['crossing'] and c['open']==0 and c['nonManifold']==0
+              shot('03-repaired')
+              page.get_by_label('Osso articulado',exact=True).select_option('upperArmL')
+              fs=page.locator('fieldset').filter(has=page.get_by_text('Rotação local do osso (graus)',exact=True))
+              fs.get_by_label('Z',exact=True).fill('-90')
+              click('Aplicar rotação do osso')
+              assert snapshot()==repaired
+              assert 'Superfícies se atravessam' in page.locator('#log').inner_text()
+              shot('04-blocked-pose')
+              page.get_by_label('Pose do corpo',exact=True).select_option('wave')
+              click('Aplicar pose humanoide')
+              safe=snapshot()
+              assert safe['entities'][0]['rig']['pose']['upperArmL']==[0,0,90]
+              assert page.evaluate('p=>{const e=p.entities[0];return SGSolid.validSurface(e.mesh,SGRig.deform(e.mesh,e.rig,e.size))}',safe)
+              shot('05-safe-pose')
+              click('Desfazer')
+              assert snapshot()==repaired
+              page.locator('#play').click()
+              assert 'Parar' in page.locator('#play').inner_text()
+              page.locator('#play').click()
+              page.locator('[data-tab="workspace"]').click()
+              click('Auditar sólidos e superfícies da cena')
+              assert page.get_by_text('Nenhuma irregularidade encontrada pelos testes atuais.',exact=True).count()==1
+              shot('06-audit')
+              assert not errors,errors
+              Path('solid-evidence/results.json').write_text(json.dumps({'legacy':a,'repaired':c,'unsafe_pose_blocked':True,'undo':True},indent=2))
+              Path('solid-evidence/repaired.studio-games.json').write_text(json.dumps(repaired,indent=2))
+              b.close()
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: solid-geometry-evidence
+          path: solid-evidence/
+          if-no-files-found: warn
