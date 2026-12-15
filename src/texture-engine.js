@@ -40,5 +40,17 @@ function key(id,seed){if(seed===undefined)return id;if(!Object.hasOwn(recipes,id
 function resolve(id){const m=/^generated:([A-Za-z0-9]+):([0-9]+)$/.exec(id||'');return m&&Object.hasOwn(recipes,m[1])&&Number(m[2])<=1000000?{id:m[1],seed:Number(m[2]),forced:true}:Object.hasOwn(recipes,id)?{id,seed:0,forced:false}:null;}
 function describe(id,level,installed=false){const p=profile(level);return {...p,id,source:level===1?'solid':installed?'imported-session':resolve(id)?'procedural-v1':id?'missing':'none',requiresExternal:level>=8,notes:level>=8?'N8–N10 dependem de produção offline; prévia limitada a N7.':null};}
 function assess(id,level,installed,dimensions,activeChannels,generatedResolution){const p=describe(id,level,installed),res=k=>dimensions?.[k]?.preview?Math.min(...dimensions[k].preview):generatedResolution||0;const channelsReady=p.channels.every(k=>activeChannels.includes(k)),resolutionReady=p.channels.every(k=>res(k)>=p.resolution);return {...p,actualResolution:level>1?(dimensions?.albedo?.preview||generatedResolution||null):null,activeChannels,dimensions:dimensions||null,channelsReady,resolutionReady,ready:channelsReady&&resolutionReady,requestedSatisfied:level<=6&&channelsReady&&resolutionReady,needsLayer:level>=7};}
-const api={recipes,defaults,channels,profile,materialAt,generate,source,key,resolve,describe,assess};if(typeof module!=='undefined')module.exports=api;else root.SGTexture=api;
+function entityMaterial(e,style='flat'){const kind=e.surface?.kind||'auto',mat=kind==='auto'?(e.role==='environment'?(e.shape==='cylinder'?'wood':'ground'):e.role==='character'||e.role==='npc'?'fabric':e.role==='item'?'metal':'stone'):kind;return {kind:mat,id:key(source(e.surface?.asset,mat,style),e.surface?.textureSeed)};}
+// Material readiness is not the same as achieved texture quality on an object.
+function auditScene(p,materialStatus,renderer='WebGL'){
+ const level=p.render?.level??5,style=p.render?.style||'flat',settings=p.render?.settings||{},ids=new Set(),entities=[];
+ for(const e of p.entities){if(e.collectedBy)continue;const {id,kind}=entityMaterial(e,style),layer=level>=7?e.surface?.layer:null;if(id)ids.add(id);if(id&&layer?.asset)ids.add(layer.asset);
+  const base=id?materialStatus(id,level):null,secondary=id&&layer?.asset?materialStatus(layer.asset,level):null,blendActive=!!(base?.ready&&secondary?.ready&&layer.amount>0),normalActive=level>=4&&(settings.normalStrength??1)>0,microActive=level>=6&&(settings.microStrength??.22)>0;
+  let preview=level===1?1:base?.ready?Math.min(level,7):null;if(preview>=7&&!blendActive)preview=6;if(preview>=6&&!microActive)preview=5;if(preview>=4&&!normalActive)preview=3;
+  entities.push({id:e.id,material:id,kind,intentionalSolid:kind==='solid'&&!id,layer:layer?.asset||null,blendActive,normalActive,microActive,effectivePreviewLevel:preview,offlineRequired:level>=8});
+ }
+ const materials=[...ids].map(id=>materialStatus(id,level)),applicable=entities.filter(e=>!e.intentionalSolid&&e.material),sceneHasBlend=entities.some(e=>e.blendActive);
+ return {schema:'studio.games.texture-audit/1',requested:level,renderer,materials,entities,sceneHasBlend,requestedSatisfied:renderer==='WebGL'&&level<=7&&(level===1||applicable.length>0&&applicable.every(e=>e.effectivePreviewLevel>=Math.min(level,6))&&(level<7||sceneHasBlend))};
+}
+const api={recipes,defaults,channels,profile,materialAt,generate,source,key,resolve,describe,assess,entityMaterial,auditScene};if(typeof module!=='undefined')module.exports=api;else root.SGTexture=api;
 })(globalThis);
