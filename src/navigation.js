@@ -2,7 +2,7 @@
 // Bounded 2D grid A* with conservative clearance and continuous segment checks.
 const dist=(a,b)=>Math.hypot(a[0]-b[0],a[2]-b[2]);
 function obstacles(p,e,pad=Math.hypot(e.size[0],e.size[2])/2+.04,ignore=null){
- return p.entities.filter(o=>o.id!==e.id&&o.id!==ignore&&!o.collectedBy&&o.role!=='environment'&&!(o.group&&o.group===e.group)).map(o=>{const a=o.rotationY*Math.PI/180,c=Math.abs(Math.cos(a)),s=Math.abs(Math.sin(a)),w=(o.size[0]*c+o.size[2]*s)/2+pad,d=(o.size[0]*s+o.size[2]*c)/2+pad;return [o.position[0]-w,o.position[2]-d,o.position[0]+w,o.position[2]+d];});
+ return p.entities.filter(o=>o.id!==e.id&&o.id!==ignore&&(typeof module!=='undefined'?require('./solidity.js'):root.SGSolid).solid(o)&&!(o.group&&o.group===e.group)).map(o=>{const a=o.rotationY*Math.PI/180,c=Math.abs(Math.cos(a)),s=Math.abs(Math.sin(a)),w=(o.size[0]*c+o.size[2]*s)/2+pad,d=(o.size[0]*s+o.size[2]*c)/2+pad;return [o.position[0]-w,o.position[2]-d,o.position[0]+w,o.position[2]+d];});
 }
 function clear(a,b,boxes){for(const [x,z,X,Z] of boxes){let low=0,high=1;for(const [j,min,max] of [[0,x,X],[2,z,Z]]){const v=b[j]-a[j];if(Math.abs(v)<1e-9){if(a[j]<min||a[j]>max){low=2;break;}}else{const t=(min-a[j])/v,u=(max-a[j])/v;low=Math.max(low,Math.min(t,u));high=Math.min(high,Math.max(t,u));if(low>high)break;}}if(low<=high&&low<=1&&high>=0)return false;}return true;}
 function plan(p,e,target,radius=.3,accept=()=>true){
