@@ -9,7 +9,15 @@ const recipes=Object.freeze({
  StudioWeatheredWood:{kind:'oldwood',color:[128,91,55],seed:201},StudioRedBrick:{kind:'brick',color:[151,76,46],seed:202},
  StudioConcrete:{kind:'concrete',color:[139,137,128],seed:203},StudioDiamondPlate:{kind:'diamond',color:[128,132,135],seed:204},
  StudioNeutralFabric:{kind:'fabric',color:[132,128,116],seed:205},StudioCobblestone:{kind:'cobble',color:[133,125,100],seed:206},
- StudioGravel:{kind:'gravel',color:[111,82,55],seed:207},StudioCeramicTile:{kind:'tile',color:[113,144,157],seed:208}
+ StudioGravel:{kind:'gravel',color:[111,82,55],seed:207},StudioCeramicTile:{kind:'tile',color:[113,144,157],seed:208},
+ RefWood:{kind:'refwood',color:[160,114,73],seed:300},
+ RefBrick:{kind:'refbrick',color:[160,88,51],seed:301},
+ RefConcrete:{kind:'refconcrete',color:[170,166,155],seed:302},
+ RefMetal:{kind:'refmetal',color:[162,162,160],seed:303},
+ RefFabric:{kind:'reffabric',color:[179,174,163],seed:304},
+ RefStone:{kind:'refstone',color:[145,132,107],seed:305},
+ RefSoil:{kind:'refsoil',color:[123,88,55],seed:306},
+ RefTile:{kind:'reftile',color:[120,151,176],seed:307}
 });
 const defaults=Object.freeze({stone:'Rock030',wood:'Planks011',metal:'PaintedMetal015',fabric:'Fabric001',ground:'Ground037'});
 const channels=Object.freeze(['albedo','normal','roughness','metallic','ao','height']);
@@ -20,7 +28,16 @@ function profile(level){if(!Number.isInteger(level)||level<1||level>10)throw Err
 function materialAt(id,u,v,seedOffset=0,pre=null){const q=Object.hasOwn(recipes,id)?recipes[id]:null;if(!q)throw Error('Receita procedural desconhecida: '+id);const seed=q.seed+seedOffset;if(u<0||u>=1)u=((u%1)+1)%1;if(v<0||v>=1)v=((v%1)+1)%1;
  const n=pre?pre[0]:noise(u,v,4,4,seed),m=pre?pre[1]:noise(u,v,16,16,seed+7),f=pre?pre[2]:noise(u,v,64,64,seed+17),grain=pre?pre[3]:noise(u,v,128,128,seed+23);
  let height=.48+.22*(n-.5)+.16*(m-.5)+.08*(f-.5),rough=.8,metal=0,ao=.88,shade=.8+.32*n+.15*(m-.5)+.08*(grain-.5),color=q.color;
- if(q.kind==='brick'){const row=Math.floor(v*6),x=(u*4+(row%2)*.5)%1,y=(v*6)%1,dist=Math.min(x,1-x,y,1-y),edge=smooth(clamp((dist-.027)/.085)),block=hash(Math.floor((u*4+(row%2)*.5)%4),row,seed+31);height=mix(.16+.025*f,.58+.13*m+.06*f,edge);shade=.83+.28*block+.12*(m-.5)+.09*(grain-.5);color=q.color.map((c,i)=>mix([77,73,64][i],c*shade,edge));shade=1;ao=mix(.53,.94,edge);rough=mix(.98,.76,edge);}
+ if(q.kind.startsWith('ref')){const fract=x=>x-Math.floor(x),sin=x=>Math.sin(2*Math.PI*x),gr=grain-.5,ff=f-.5,mm=m-.5,nn=n-.5;let edge=1,pattern=0;
+ if(q.kind==='refwood'){const y=fract(v*6+.017*sin(u*3)+.010*mm),d=Math.min(y,1-y);edge=smooth(clamp((d-.012)/.022));const g=noise(u,v,9,91,seed+51),k=noise(u,v,5,37,seed+54),line=sin(v*79+.8*noise(u,v,5,11,seed+19));height=mix(.22,.54+.065*g+.045*line+.045*ff,edge);shade=(.82+.28*k+.13*line+.24*mm+.19*gr)*mix(.34,1,edge);ao=mix(.59,.98,edge);rough=.78+.11*g;}
+ else if(q.kind==='refbrick'||q.kind==='refstone'){const stone=q.kind==='refstone',ny=stone?8:10,nx=stone?16:18,vy=v*ny+.035*sin(u*4)+.045*mm,row=Math.floor(vy),y=fract(vy),ux=u*nx+(row%2)*.5+.11*sin(v*ny)+.08*mm,x=fract(ux),d=Math.pow(Math.abs((x-.5)/.48),stone?3:7)+Math.pow(Math.abs((y-.5)/.46),stone?3:7);edge=smooth(clamp((1.04-d+.25*ff)/.25));const block=hash(Math.floor(ux)%nx,(row+ny)%ny,seed);height=mix(.24,.52+.14*(1-clamp(d))+.13*ff+.06*gr,edge);color=q.color.map((c,i)=>mix(stone?[61,55,43][i]:[124,115,95][i],c*(.73+.37*block+.23*mm+.24*ff+.23*gr),edge));shade=1;ao=mix(.71,.98,edge);rough=.87+.08*f;}
+ else if(q.kind==='refconcrete'){const y=fract(v*5),d=Math.min(y,1-y);edge=smooth(clamp((d-.008)/.02));const pore=smooth(clamp((grain-.68)*5));height=mix(.37,.54+.032*ff-.045*pore,edge);shade=(.93+.12*nn+.12*ff+.13*gr-.16*pore)*mix(.65,1,edge);rough=.88;ao=mix(.83,.98,edge);}
+ else if(q.kind==='refmetal'){const y=fract(v*6),d=Math.min(y,1-y);edge=smooth(clamp((d-.01)/.025));const x=u*24,z=v*20,i=Math.floor(x),j=Math.floor(z),a=fract(x)-.5,b=fract(z)-.5,sign=(i+j)%2===0?1:-1,along=(a+sign*b)/Math.SQRT2,across=(b-sign*a)/Math.SQRT2;pattern=smooth(clamp((.41-Math.abs(along))/.07))*smooth(clamp((.105-Math.abs(across))/.04));height=mix(.30,.47+.16*pattern+.024*ff,edge);shade=(.84+.20*mm+.20*pattern+.08*gr)*mix(.58,1,edge);rough=.32+.22*m;metal=.93;ao=mix(.76,.98,edge);}
+ else if(q.kind==='reffabric'){const a=fract(54*u+48*v+.12*mm),b=fract(54*u-48*v+.12*nn),warp=Math.pow(Math.sin(Math.PI*a),.65),weft=Math.pow(Math.sin(Math.PI*b),.65),strand=Math.max(warp,weft*.92),hole=Math.min(warp,weft);height=.32+.18*strand+.055*hole+.02*ff;shade=.38+.67*strand+.18*hole+.15*gr;ao=.68+.29*strand;rough=.96;}
+ else if(q.kind==='refsoil'){const a=u*36,b=v*36,i=Math.floor(a),j=Math.floor(b);let stone=0;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const ix=i+dx,iy=j+dy,wx=(ix+36)%36,wy=(iy+36)%36,px=ix+hash(wx,wy,seed),py=iy+hash(wx,wy,seed+2),radius=.10+.28*hash(wx,wy,seed+8),r=Math.hypot(a-px,(b-py)*1.4);stone=Math.max(stone,smooth(clamp((radius-r)/.09))*hash(wx,wy,seed+9));}height=.42+.14*mm+.11*ff+.09*gr+.23*stone;shade=.83+.28*nn+.29*mm+.36*ff+.28*gr+.78*stone;rough=.93;ao=.81+.15*stone;}
+ else if(q.kind==='reftile'){const x=u*16,y=v*7,i=Math.floor(x),j=Math.floor(y),a=fract(x),b=fract(y),d=Math.min(a,1-a,b,1-b);edge=smooth(clamp((d-.012)/.018));const variant=hash(i,j,seed),blue=(i+j)%2===0;color=q.color.map((c,k)=>mix([54,49,42][k],(blue?c:[188,187,176][k])*(.91+.16*variant+.11*ff),edge));shade=1;height=mix(.33,.54+.015*ff,edge);rough=mix(.94,.32+.09*m,edge);ao=mix(.66,.98,edge);}
+ }
+ else if(q.kind==='brick'){const row=Math.floor(v*6),x=(u*4+(row%2)*.5)%1,y=(v*6)%1,dist=Math.min(x,1-x,y,1-y),edge=smooth(clamp((dist-.027)/.085)),block=hash(Math.floor((u*4+(row%2)*.5)%4),row,seed+31);height=mix(.16+.025*f,.58+.13*m+.06*f,edge);shade=.83+.28*block+.12*(m-.5)+.09*(grain-.5);color=q.color.map((c,i)=>mix([77,73,64][i],c*shade,edge));shade=1;ao=mix(.53,.94,edge);rough=mix(.98,.76,edge);}
  else if(q.kind==='wood'){const x=(u*5)%1,dist=Math.min(x,1-x),edge=smooth(clamp((dist-.016)/.045)),g=pre?pre[4]:noise(u,v,90,5,seed+53),w=.5+.5*Math.sin(2*Math.PI*(u*45+n*.8+m*.15)),board=hash(Math.floor(u*5),0,seed);height=mix(.18,.54+.10*g+.05*w+.035*f,edge);shade=.76+.28*board+.17*g+.06*w;shade*=mix(.42,1,edge);rough=.68+.18*g;ao=mix(.52,.96,edge);}
  else if(q.kind==='metal'){const rust=smooth(clamp((n*.65+m*.35-.51)*5));color=q.color.map((c,i)=>mix(c,[141,72,37][i],rust));height=.45+.08*(f-.5)+rust*.12*(m+.2);rough=mix(.27,.86,rust);metal=mix(.76,.02,rust);ao=.98-.22*rust;shade=.94+.12*f;}
  else if(q.kind==='fabric'){const warp=.5+.5*Math.cos(2*Math.PI*u*64),weft=.5+.5*Math.cos(2*Math.PI*v*64),parity=(Math.floor(u*64)+Math.floor(v*64))%2;const weave=parity?Math.max(warp*.7,weft):Math.max(warp,weft*.7);height=.4+.17*weave+.03*(f-.5);shade=.78+.27*weave+.1*(n-.5);rough=.91;ao=.79+.18*weave;}
