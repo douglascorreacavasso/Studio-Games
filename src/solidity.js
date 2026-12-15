@@ -61,18 +61,18 @@ function pairVolume(a,b,ab=bounds(a),bb=bounds(b)){const broad=volume(ab,bb);if(
 // Ambiguous intervals are conservatively rejected, never silently accepted.
 function angularSweep(a,b,nextA,nextB=b,options={}){
  const da=(nextA.rotationY-a.rotationY)*Math.PI/180,db=(nextB.rotationY-b.rotationY)*Math.PI/180;
- const va=sub(nextA.position,a.position),vb=sub(nextB.position,b.position),relative=sub(va,vb);
- const unchanged=(x,y)=>JSON.stringify([x.size,x.shape,x.mesh,x.rig?.pose,x.rig?.fit,x.rig?.weights])===JSON.stringify([y.size,y.shape,y.mesh,y.rig?.pose,y.rig?.fit,y.rig?.weights]);
+ const pa=options.pivotA||a.position,pb=options.pivotB||b.position,qa=options.nextPivotA||nextA.position,qb=options.nextPivotB||nextB.position,va=sub(qa,pa),vb=sub(qb,pb),relative=sub(va,vb);
+ const same=(x,y)=>x===y||JSON.stringify(x)===JSON.stringify(y),unchanged=(x,y)=>x.shape===y.shape&&same(x.size,y.size)&&same(x.mesh,y.mesh)&&same(x.rig?.pose,y.rig?.pose)&&same(x.rig?.fit,y.rig?.fit)&&same(x.rig?.weights,y.rig?.weights);
  if(!unchanged(a,nextA)||!unchanged(b,nextB))return null;
  const A=options.boxA||bounds(a),B=options.boxB||bounds(b);
  const radius=(e,box)=>Math.hypot(Math.max(Math.abs(box[0][0]-e.position[0]),Math.abs(box[1][0]-e.position[0])),Math.max(Math.abs(box[0][2]-e.position[2]),Math.abs(box[1][2]-e.position[2])));
- const ra=radius(a,A),rb=radius(b,B);
+ const ra=radius({position:pa},A),rb=radius({position:pb},B);
  // Y intervals do not change under yaw; exact vertical separation avoids
  // falsely blocking rotation on a supporting floor.
  const ay=[A[0][1],A[1][1]],by=[B[0][1],B[1][1]];
  if(Math.max(ay[1],ay[1]+relative[1])<=by[0]+EPS||Math.min(ay[0],ay[0]+relative[1])>=by[1]-EPS)return false;
  const envelope=(e,box,v,r,angle)=>{if(Math.abs(angle)<EPS)return [box[0].map((x,i)=>Math.min(x,x+v[i])),box[1].map((x,i)=>Math.max(x,x+v[i]))];return [[Math.min(e.position[0],e.position[0]+v[0])-r,Math.min(box[0][1],box[0][1]+v[1]),Math.min(e.position[2],e.position[2]+v[2])-r],[Math.max(e.position[0],e.position[0]+v[0])+r,Math.max(box[1][1],box[1][1]+v[1]),Math.max(e.position[2],e.position[2]+v[2])+r]];};
- if(!overlap(envelope(a,A,va,ra,da),envelope(b,B,vb,rb,db)))return false;
+ if(!overlap(envelope({position:pa},A,va,ra,da),envelope({position:pb},B,vb,rb,db)))return false;
  const ca=convex(a),cb=convex(b);
  if(Math.abs(da)<EPS&&Math.abs(db)<EPS){const initial=pairVolume(a,b,A,B);return ca&&cb&&!initial?convexSweep(ca,cb,relative):translationBlocked(A,B,relative);}
  // Existing penetration cannot be made safe by rotating through other solids.
@@ -82,7 +82,7 @@ function angularSweep(a,b,nextA,nextB=b,options={}){
  function at(poly,e,v,angle,t){const c=Math.cos(angle*t),s=Math.sin(angle*t),rot=q=>[c*q[0]+s*q[2],q[1],-s*q[0]+c*q[2]];return {v:poly.v.map(p=>rot(sub(p,e.position)).map((n,i)=>n+e.position[i]+v[i]*t)),normals:poly.normals.map(rot),directions:poly.directions.map(rot)};}
  function axes(x,y){const out=[...x.normals,...y.normals];for(const a of x.directions)for(const b of y.directions){const n=cross(a,b),l=length(n);if(l>EPS)out.push(n.map(v=>v/l));}return out;}
  function certified(x,y,half){for(const axis of axes(x,y)){const X=x.v.map(p=>dot(p,axis)),Y=y.v.map(p=>dot(p,axis)),gap=Math.max(Math.min(...Y)-Math.max(...X),Math.min(...X)-Math.max(...Y));const drift=half*(Math.abs(dot(relative,axis))+(ra*Math.abs(da)+rb*Math.abs(db))*Math.hypot(axis[0],axis[2]));if(gap+EPS>=drift)return true;}return false;}
- let budget=256;function interval(lo,hi,depth){if(--budget<0)return true;const t=(lo+hi)/2,X=at(x,a,va,da,t),Y=at(y,b,vb,db,t);if(certified(X,Y,(hi-lo)/2))return false;if(convexSweep(X,Y)||depth>=12)return true;return interval(lo,t,depth+1)||interval(t,hi,depth+1);}
+ let budget=256;function interval(lo,hi,depth){if(--budget<0)return true;const t=(lo+hi)/2,X=at(x,{position:pa},va,da,t),Y=at(y,{position:pb},vb,db,t);if(certified(X,Y,(hi-lo)/2))return false;if(convexSweep(X,Y)||depth>=12)return true;return interval(lo,t,depth+1)||interval(t,hi,depth+1);}
  return interval(0,1,0);
 }
 function audit(p){const issues=[];const es=p.entities.filter(solid),boxes=es.map(bounds);for(let i=0;i<es.length;i++){const e=es[i];if(e.mesh){const H=typeof module!=='undefined'?require('./rig.js'):root.SGRig,info=inspect(e.mesh,e.rig?H.deform(e.mesh,e.rig,e.size):e.mesh.vertices);if(info.crossing.length||info.nested||info.degenerate||info.open||info.nonManifold||info.orientation||info.components!==1)issues.push({id:e.id,type:'mesh',...info});}for(let j=0;j<i;j++)if(pairVolume(e,es[j],boxes[i],boxes[j])>0)issues.push({id:e.id,other:es[j].id,type:'bounds'});}return issues;}
