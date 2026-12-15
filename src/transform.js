@@ -9,7 +9,7 @@ function move(p,id,axis,delta){
  for(const o of q.entities)if(ids.has(o.id))shift(o.position);
  for(const a of q.actors)if(ids.has(a.id)){shift(a.home);a.route.forEach(shift);}
  for(const c of q.clips)if(ids.has(c.target))c.keys.forEach(k=>shift(k.position));
- return C.validate(q);
+ C.validate(q);(typeof module!=='undefined'?require('./solidity.js'):root.SGSolid).validateEdit(p,q);return q;
 }
 function handles(project,e,cam,W,H){
  const center=[e.position[0],e.position[1]+e.size[1]/2,e.position[2]],a=cam.project(center);
