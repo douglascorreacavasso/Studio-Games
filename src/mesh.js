@@ -133,5 +133,6 @@ function symmetricMove(m,index,target,axis=0,tolerance=1e-5){
  for(const f of m.faces){const [a,b,c]=f.map(i=>m.vertices[i]),[d,e,g]=f.map(i=>validated.vertices[i]),before=cross(sub(b,a),sub(c,a)),after=cross(sub(e,d),sub(g,d));if(norm(after)<1e-10||dot(before,after)<=0)throw Error('Simetria bloquearia ou inverteria uma face');}
  return validated;
 }
-const api={box,subdivide,moveVertex,stone,topology,sculpt,worldVertices,pickVertex,strokeSamples,insetFace,pickFace,extrudeFace,splitEdge,pickEdge,extrudeRegion,mirror,symmetricMove};if(typeof module!=='undefined')module.exports=api;else root.SGMesh=api;
+const guard=fn=>(...args)=>{const result=fn(...args),S=typeof module!=='undefined'?require('./solidity.js'):root.SGSolid;if(!S.validSurface(result))throw Error('Operação bloqueada: superfícies cruzadas');return result;};
+const api={box,subdivide:guard(subdivide),moveVertex:guard(moveVertex),stone,topology,sculpt:guard(sculpt),worldVertices,pickVertex,strokeSamples,insetFace:guard(insetFace),pickFace,extrudeFace:guard(extrudeFace),splitEdge:guard(splitEdge),pickEdge,extrudeRegion:guard(extrudeRegion),mirror:guard(mirror),symmetricMove:guard(symmetricMove)};if(typeof module!=='undefined')module.exports=api;else root.SGMesh=api;
 })(globalThis);
