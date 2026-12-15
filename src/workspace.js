@@ -2,7 +2,7 @@
 // Independent workspace contract: each level uses the existing validated scene format.
 (function(root){
 const C=typeof module!=='undefined'?require('./project.js'):root.SGCore;
-const clone=C.clone;
+const clone=C.clone,S=typeof module!=='undefined'?require('./solidity.js'):root.SGSolid;
 function validate(w){
  if(!w||w.schema!=='studio.games.workspace/1'||typeof w.name!=='string'||!w.name.trim()||w.name.length>100||!Array.isArray(w.levels)||w.levels.length<1||w.levels.length>64)throw Error('Workspace inválido');
  const ids=new Set();
@@ -33,8 +33,8 @@ function active(w){return clone(validate(w).levels.find(l=>l.id===w.active).scen
 function store(initial){
  let w=clone(validate(initial)),undo=[],redo=[];
  function commit(next){next=validate(next);if(JSON.stringify(next).length>10000000)throw Error('Limite de tamanho do projeto excedido');undo.push(w);if(undo.length>40)undo.shift();w=next;redo=[];return active(w);}
- function edit(fn){let scene=active(w);fn(scene);return commit(save(w,scene));}
- return {get:()=>active(w),workspace:()=>clone(w),edit,replace:scene=>commit(save(w,scene)),
+ function edit(fn){const before=active(w),scene=clone(before);fn(scene);C.validate(scene);S.validateEdit(before,scene);return commit(save(w,scene));}
+ return {get:()=>active(w),workspace:()=>clone(w),edit,replace:scene=>{C.validate(scene);S.validateEdit(active(w),scene);return commit(save(w,scene));},replaceScene:scene=>commit(save(w,scene)),
  replaceWorkspace:next=>commit(clone(validate(next))),
  addLevel:(id,scene)=>commit(select(add(w,id,scene),id)),
  selectLevel:id=>id===w.active?active(w):commit(select(w,id)),
