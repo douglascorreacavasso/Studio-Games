@@ -28,6 +28,7 @@
       "src/**",
       "assets/**",
       "oficina.html",
+      "modelos.html",
       "style.css",
       "package.json"
     ],
