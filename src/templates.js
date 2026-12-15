@@ -1,4 +1,4 @@
-(function(root){'use strict';
+(function installTemplates(root){'use strict';
 const clone=x=>JSON.parse(JSON.stringify(x)),clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),W=800,H=450,DT=1/120;
 const catalog=[
 {id:'line',name:'Pulso na linha',dimension:'1D',genre:'ritmo e precisão',description:'Mova-se em um único eixo, recolha três sinais e evite a barreira móvel.',controls:'← →',defaults:{speed:210,time:20}},
@@ -79,5 +79,6 @@ function step(s,seconds,input={}){if(!Number.isFinite(seconds)||seconds<0||secon
 // World coordinates are independent of the viewport. Older projects remain 800px wide.
 function cameraX(s){return clamp(s.player.x+s.player.w/2-W/2,0,Math.max(0,s.worldWidth-W));}
 function longPlatform(){const p=template('platform');p.name='Expedição das ilhas';p.layout={width:2400,player:rect(40,336,24,24),solids:[rect(0,360,400,90),rect(465,360,435,90),rect(965,360,435,90),rect(1465,360,435,90),rect(1965,360,435,90)],items:[150,650,1150,1650,2150].map(x=>rect(x,330,18,18)),goal:rect(2320,302,18,58)};return validate(p);}
-const api={catalog,cameraX,longPlatform,template,validate,create,tick,step,overlap,editable,layout,validateLayout,transmission,validateRules,ruleMetrics,W,H,DT};if(typeof module!=='undefined')module.exports=api;else root.SGTemplates=api;
+const runtimeSource=()=> '('+installTemplates.toString()+')(globalThis);';
+const api={runtimeSource,catalog,cameraX,longPlatform,template,validate,create,tick,step,overlap,editable,layout,validateLayout,transmission,validateRules,ruleMetrics,W,H,DT};if(typeof module!=='undefined')module.exports=api;else root.SGTemplates=api;
 })(globalThis);
