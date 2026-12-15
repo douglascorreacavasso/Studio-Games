@@ -10,7 +10,7 @@ const bones=[
 const add=(a,b)=>a.map((v,i)=>v+b[i]),sub=(a,b)=>a.map((v,i)=>v-b[i]),scale=(a,k)=>a.map(v=>v*k),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],unit=a=>scale(a,1/(Math.hypot(...a)||1)),mul=(a,b)=>a.map((v,i)=>v*b[i]);
 const identity=()=>[[1,0,0],[0,1,0],[0,0,1]],apply=(m,v)=>m.map(row=>dot(row,v)),matrixMul=(a,b)=>a.map(row=>b[0].map((_,j)=>row.reduce((s,x,k)=>s+x*b[k][j],0)));
 function rotation(a){const [x,y,z]=a.map(v=>v*Math.PI/180),cx=Math.cos(x),sx=Math.sin(x),cy=Math.cos(y),sy=Math.sin(y),cz=Math.cos(z),sz=Math.sin(z);return matrixMul([[cz,-sz,0],[sz,cz,0],[0,0,1]],matrixMul([[cy,0,sy],[0,1,0],[-sy,0,cy]],[[1,0,0],[0,cx,-sx],[0,sx,cx]]));}
-function body(){
+function legacyBody(){
  const vertices=[],faces=[],weights=[];
  const w=(i,j,t)=>j===undefined?[[i,1]]:[[i,1-t],[j,t]];
  // Each limb has continuous ring topology across its joints; body has separate closed shells.
@@ -32,6 +32,41 @@ function body(){
   tube([[[s*.11,.012,.025],.035,.042,w(foot)],[[s*.11,.032,.025],.048,.08,w(foot)],[[s*.11,.066,.025],.035,.045,w(foot)]]);
  }
  return {mesh:{vertices,faces},rig:{type:'humanoid-v1',pose:{},weights}};
+}
+// One exterior isosurface of the union of anatomical volumes. No internal caps or overlapping shells.
+function body(){
+ const segments=[
+ [[0,.47,0],[0,.60,0],.10,.115,0,1],[[0,.60,0],[0,.73,0],.115,.145,1,2],[[0,.73,0],[0,.83,0],.145,.045,2,3],[[0,.83,0],[0,.90,0],.045,.079,3,4],[[0,.90,0],[0,.925,0],.079,.065,4,4]
+ ];
+ for(const [s,u,f,h,t,k,foot] of [[1,5,6,7,11,12,13],[-1,8,9,10,14,15,16]])segments.push(
+ [[s*.125,.735,0],[s*.28,.59,0],.054,.039,u,f],
+ [[s*.28,.59,0],[s*.365,.455,0],.039,.027,f,h],
+ [[s*.365,.455,0],[s*.41,.40,0],.027,.029,h,h],
+ [[s*.082,.49,0],[s*.105,.265,0],.07,.043,t,k],
+ [[s*.105,.265,0],[s*.11,.075,0],.043,.033,k,foot],
+ [[s*.11,.075,0],[s*.11,.046,.045],.033,.036,foot,foot]);
+ const metric=v=>[v[0],v[1],v[2]*1.3];
+ const prepared=segments.map(([a,b,r,s,i,j])=>{a=metric(a);b=metric(b);return {a,d:sub(b,a),r,s,i,j};});
+ function field(v){const p=metric(v);let best=Infinity;for(const q of prepared){const t=Math.max(0,Math.min(1,dot(sub(p,q.a),q.d)/(dot(q.d,q.d)||1)));best=Math.min(best,Math.hypot(...sub(p,add(q.a,scale(q.d,t))))-(q.r+(q.s-q.r)*t));}return best;}
+ // Freudenthal triangulation of a regular grid; crossing vertices are shared by edge ID.
+ const nx=25,ny=25,nz=10,pts=[],values=[],vertices=[],faces=[],edges=new Map();
+ const idx=(x,y,z)=>(y*(nz+1)+z)*(nx+1)+x;
+ for(let y=0;y<=ny;y++)for(let z=0;z<=nz;z++)for(let x=0;x<=nx;x++){const v=[x/nx-.5,y/ny,(z/nz-.5)*.4];pts.push(v);let d=field(v);values.push(Math.abs(d)<1e-9?1e-9:d);}
+ function edge(a,b){const k=a<b?a+':'+b:b+':'+a;if(!edges.has(k)){const t=values[a]/(values[a]-values[b]);edges.set(k,vertices.length);vertices.push(pts[a].map((v,i)=>v+(pts[b][i]-v)*t));}return edges.get(k);}
+ function face(a,b,c,out){const n=cross(sub(vertices[b],vertices[a]),sub(vertices[c],vertices[a]));faces.push(dot(n,out)>0?[a,b,c]:[a,c,b]);}
+ const tets=[[0,1,3,7],[0,1,5,7],[0,2,3,7],[0,2,6,7],[0,4,5,7],[0,4,6,7]];
+ for(let y=0;y<ny;y++)for(let z=0;z<nz;z++)for(let x=0;x<nx;x++){
+ const cube=Array.from({length:8},(_,i)=>idx(x+(i&1),y+((i>>1)&1),z+((i>>2)&1)));if(cube.every(i=>values[i]>0)||cube.every(i=>values[i]<0))continue;
+ for(const tet of tets){const v=tet.map(i=>cube[i]),inside=v.filter(i=>values[i]<0),outside=v.filter(i=>values[i]>0);if(!inside.length||!outside.length)continue;
+ const center=ids=>scale(ids.reduce((s,i)=>add(s,pts[i]),[0,0,0]),1/ids.length),out=sub(center(outside),center(inside));
+ if(inside.length===1){const [a,b,c]=outside.map(i=>edge(inside[0],i));face(a,b,c,out);}
+ else if(outside.length===1){const [a,b,c]=inside.map(i=>edge(i,outside[0]));face(a,b,c,out);}
+ else{const [a,b]=inside,[c,d]=outside,A=edge(a,c),B=edge(a,d),C=edge(b,c),D=edge(b,d);face(A,B,D,out);face(A,D,C,out);}
+ }}
+ if(vertices.length>4096||faces.length>8192)throw Error('Limite do corpo unificado');
+ // Local influences from the generating volumes, with blends near the ends of each segment.
+ const weights=vertices.map(v=>{const p=metric(v);const ranked=prepared.map(q=>{const t=Math.max(0,Math.min(1,dot(sub(p,q.a),q.d)/(dot(q.d,q.d)||1))),d=Math.hypot(...sub(p,add(q.a,scale(q.d,t))))/(q.r+(q.s-q.r)*t);return {q,t,d};}).sort((a,b)=>a.d-b.d);const {q,t}=ranked[0];if(q.i===q.j||t<.22)return [[q.i,1]];if(t>.78)return [[q.j,1]];const w=(t-.22)/.56;return [[q.i,1-w],[q.j,w]];});
+ return {mesh:{vertices,faces},rig:{type:'humanoid-v1',pose:{},weights,solidSkin:true}};
 }
 function valid(mesh,rig){return !!(mesh&&rig&&rig.type==='humanoid-v1'&&(rig.fit===undefined||validFit(rig.fit))&&(rig.motion===undefined||validMotion(rig.motion))&&rig.pose&&typeof rig.pose==='object'&&!Array.isArray(rig.pose)&&Object.entries(rig.pose).every(([k,v])=>bones.some(b=>b[0]===k)&&Array.isArray(v)&&v.length===3&&v.every(x=>Number.isFinite(x)&&Math.abs(x)<=180))&&Array.isArray(rig.weights)&&rig.weights.length===mesh.vertices.length&&rig.weights.every(w=>Array.isArray(w)&&w.length>=1&&w.length<=4&&new Set(w.map(x=>Array.isArray(x)?x[0]:null)).size===w.length&&w.every(x=>Array.isArray(x)&&x.length===2&&Number.isInteger(x[0])&&x[0]>=0&&x[0]<bones.length&&Number.isFinite(x[1])&&x[1]>=0&&x[1]<=1)&&Math.abs(w.reduce((s,x)=>s+x[1],0)-1)<1e-6));}
 function transforms(rig,size,pose=rig.pose){const result=[];for(const [name,parent,coord] of bones){const bind=mul(jointCoord(name,coord,rig.fit),size),r=rotation(pose[name]||[0,0,0]);if(parent<0)result.push({bind,origin:bind,matrix:r});else{const p=result[parent];result.push({bind,origin:add(p.origin,apply(p.matrix,sub(bind,p.bind))),matrix:matrixMul(p.matrix,r)});}}return result;}
