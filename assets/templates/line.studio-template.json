@@ -1,0 +1,10 @@
+{
+  "schema": "studio.games.template/1",
+  "template": "line",
+  "name": "Pulso na linha",
+  "dimension": "1D",
+  "params": {
+    "speed": 210,
+    "time": 20
+  }
+}
