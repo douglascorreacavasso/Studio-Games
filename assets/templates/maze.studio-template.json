@@ -1,0 +1,10 @@
+{
+  "schema": "studio.games.template/1",
+  "template": "maze",
+  "name": "Labirinto das chaves",
+  "dimension": "2D",
+  "params": {
+    "speed": 185,
+    "time": 45
+  }
+}
