@@ -32,5 +32,11 @@ function localVertices(e,segments=20,rows=12){
  const m=e.mesh||build(e.shape,segments,rows);return m.vertices.map(v=>v.map((x,i)=>x*e.size[i]));
 }
 function worldVertices(e,vertices=localVertices(e),position=e.position){const a=e.rotationY*Math.PI/180,c=Math.cos(a),s=Math.sin(a);return vertices.map(([x,y,z])=>[position[0]+c*x+s*z,position[1]+y,position[2]-s*x+c*z]);}
-const api={build,localVertices,worldVertices};if(typeof module!=='undefined')module.exports=api;else root.SGGeometry=api;
+// Same transform as worldVertices, without allocating an array per vertex.
+function worldBounds(e,vertices=localVertices(e)){
+ const a=e.rotationY*Math.PI/180,c=Math.cos(a),s=Math.sin(a),lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+ for(const [x,y,z] of vertices){const u=e.position[0]+c*x+s*z,v=e.position[1]+y,w=e.position[2]-s*x+c*z;lo[0]=Math.min(lo[0],u);lo[1]=Math.min(lo[1],v);lo[2]=Math.min(lo[2],w);hi[0]=Math.max(hi[0],u);hi[1]=Math.max(hi[1],v);hi[2]=Math.max(hi[2],w);}
+ return [lo,hi];
+}
+const api={build,localVertices,worldVertices,worldBounds};if(typeof module!=='undefined')module.exports=api;else root.SGGeometry=api;
 })(globalThis);
