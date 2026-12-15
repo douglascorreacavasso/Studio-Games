@@ -1,0 +1,86 @@
+name: Solid resizing and topology proof
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/topology-proof.yml']
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: npm test
+      - run: pip install playwright
+      - run: python -m playwright install --with-deps chromium
+      - name: Verify blocked scale trajectory and repaired topology
+        run: |
+          mkdir -p topology-evidence
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as p:
+              b=p.chromium.launch(args=['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+              page=b.new_page(viewport={'width':1440,'height':1000})
+              errors=[]
+              page.on('pageerror',lambda e:errors.append(str(e)))
+              page.on('dialog',lambda d:d.accept())
+              page.goto((Path.cwd()/'oficina.html').as_uri())
+              def click(n):page.get_by_role('button',name=n,exact=True).click()
+              def snapshot():
+                  with page.expect_download() as d:
+                      page.locator('#save').click()
+                  raw=json.loads(Path(d.value.path()).read_text(encoding='utf-8'))
+                  return next(l['scene'] for l in raw['levels'] if l['id']==raw['active'])
+              def load(scene):
+                  page.locator('#file').set_input_files({'name':'test.json','mimeType':'application/json','buffer':json.dumps(scene).encode()})
+                  page.locator('[data-tab="components"]').click()
+              def shot(n):
+                  page.wait_for_timeout(350)
+                  page.screenshot(path=f'topology-evidence/{n}.png')
+              scene=page.evaluate("""() => {const p=SGCore.blank('Redimensionamento sólido');p.area=12;SGQuality.apply(p,4);p.entities=[SGCore.entity('a',{position:[-3,0,0],size:[.4,1,.4]}),SGCore.entity('wall',{size:[.15,2,3]})];return p;}""")
+              load(scene)
+              click('Focar seleção')
+              before=snapshot()
+              page.locator('fieldset').filter(has=page.get_by_text('Posição',exact=True)).get_by_label('X',exact=True).fill('3')
+              page.locator('fieldset').filter(has=page.get_by_text('Dimensões',exact=True)).get_by_label('X',exact=True).fill('1.2')
+              click('Aplicar propriedades')
+              assert snapshot()==before
+              assert 'Redimensionamento bloqueado' in page.locator('#log').inner_text()
+              shot('01-resize-rejected')
+              legacy=page.evaluate("""() => {const p=SGCore.blank('Malha com faces duplicadas');SGQuality.apply(p,4);const m=SGMesh.box(),mesh={vertices:m.faces.flatMap(f=>f.map(i=>m.vertices[i].slice())),faces:m.faces.map((f,i)=>[i*3,i*3+1,i*3+2])};mesh.faces[0].reverse();mesh.faces.push(mesh.faces[1].slice());p.entities=[SGCore.entity('mesh',{mesh})];return p;}""")
+              load(legacy)
+              click('Focar seleção')
+              old=snapshot()
+              click('Inspecionar topologia do sólido')
+              assert not page.evaluate('p=>SGSolid.closedSolid(p.entities[0].mesh).valid',old)
+              shot('02-malformed')
+              click('Reparar topologia do sólido')
+              repaired=snapshot()
+              assert page.evaluate('p=>SGSolid.closedSolid(p.entities[0].mesh).valid',repaired)
+              assert len(repaired['entities'][0]['mesh']['vertices'])==8
+              assert len(repaired['entities'][0]['mesh']['faces'])==12
+              click('Inspecionar topologia do sólido')
+              shot('03-repaired')
+              click('Desfazer')
+              assert snapshot()==old
+              click('Refazer')
+              assert snapshot()==repaired
+              assert not errors,errors
+              Path('topology-evidence/repaired.json').write_text(json.dumps(repaired,indent=2))
+              b.close()
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: topology-evidence
+          path: topology-evidence/
+          if-no-files-found: warn
