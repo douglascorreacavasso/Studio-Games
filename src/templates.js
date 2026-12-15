@@ -30,16 +30,17 @@ function template(id){const c=catalog.find(x=>x.id===id);if(!c)throw Error('Mode
 const rect=(x,y,w,h)=>({x,y,w,h}),overlap=(a,b)=>a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y;
 const editable=['line','platform','maze'];
 function validateLayout(id,l){
- if(!editable.includes(id)||!l||Object.keys(l).some(k=>!['player','solids','items','goal'].includes(k)))throw Error('Layout não suportado');
- const valid=b=>b&&Object.keys(b).length===4&&['x','y','w','h'].every(k=>Number.isFinite(b[k]))&&b.x>=0&&b.y>=0&&b.w>=8&&b.h>=8&&b.x+b.w<=W&&b.y+b.h<=H;
+ if(!editable.includes(id)||!l||Object.keys(l).some(k=>!['player','solids','items','goal','width'].includes(k)))throw Error('Layout não suportado');
+ const width=l.width===undefined?W:l.width;if(!Number.isInteger(width)||width<W||width>6400||(id!=='platform'&&width!==W))throw Error('Largura de mapa inválida');
+ const valid=b=>b&&Object.keys(b).length===4&&['x','y','w','h'].every(k=>Number.isFinite(b[k]))&&b.x>=0&&b.y>=0&&b.w>=8&&b.h>=8&&b.x+b.w<=width&&b.y+b.h<=H;
  if(!valid(l.player)||!Array.isArray(l.solids)||l.solids.length>100||!Array.isArray(l.items)||!l.items.length||l.items.length>100||![...l.solids,...l.items].every(valid)||(id==='line'?l.goal!==null||l.solids.length!==0:!valid(l.goal)))throw Error('Layout inválido ou fora do mapa');
  if(id==='line'&&(l.player.y!==213||l.player.h!==24||l.items.some(b=>b.y!==211||b.h!==28)))throw Error('Respeite o eixo único');
  const objects=[l.player,...l.items,...(l.goal?[l.goal]:[])];
  if(objects.some(b=>l.solids.some(o=>overlap(b,o)))||l.solids.some((b,i)=>l.solids.slice(i+1).some(o=>overlap(b,o)))||objects.some((b,i)=>objects.slice(i+1).some(o=>overlap(b,o))))throw Error('Objetos sobrepostos no layout');
  return l;
 }
-function layout(p){if(!editable.includes(p.template))throw Error('Modelo sem editor de mapa');const s=create(p);return clone({player:s.player,solids:s.solids,items:s.items,goal:s.goal||null});}
-function create(p){validate(p);const s={project:clone(p),status:'playing',tick:0,t:0,score:0,player:rect(40,200,24,24),vx:0,vy:0,solids:[],items:[],bullets:[],last:{},acc:0,bonus:0,fired:[],ruleEvents:[]};switch(p.template){
+function layout(p){if(!editable.includes(p.template))throw Error('Modelo sem editor de mapa');const s=create(p);return clone({player:s.player,solids:s.solids,items:s.items,goal:s.goal||null,...(p.layout?.width!==undefined?{width:s.worldWidth}:{})});}
+function create(p){validate(p);const s={project:clone(p),status:'playing',worldWidth:p.layout?.width??W,tick:0,t:0,score:0,player:rect(40,200,24,24),vx:0,vy:0,solids:[],items:[],bullets:[],last:{},acc:0,bonus:0,fired:[],ruleEvents:[]};switch(p.template){
 case 'line':s.player=rect(40,213,24,24);s.items=[150,300,450].map(x=>rect(x,211,18,28));s.hazard=rect(365,205,24,40);s.hazardActive=false;break;
 case 'platform':s.player=rect(40,336,24,24);s.solids=[rect(0,360,300,90),rect(365,360,435,90),rect(470,270,100,16),rect(610,210,110,16)];s.items=[rect(150,330,18,18),rect(440,330,18,18)];s.goal=rect(750,302,18,58);s.grounded=true;break;
 case 'flight':s.player=rect(120,210,25,25);s.pipes=[400,650,900].map((x,i)=>({x,y:190+i%2*40,passed:false}));break;
@@ -61,7 +62,7 @@ function transmission(p,slots){const t=p.transmission||{teeth:Array(4).fill(p.pa
 function tick(s,input={}){if(s.status!=='playing')return s;const p=s.project.params,e=s.player,edge=k=>!!input[k]&&!s.last[k],x=(input.right?1:0)-(input.left?1:0),y=(input.down?1:0)-(input.up?1:0);s.tick++;s.t=s.tick*DT;
 switch(s.project.template){
 case 'line':e.x=clamp(e.x+x*p.speed*DT,0,W-e.w);s.hazard.x=365+12*Math.sin(s.t*2);s.hazardActive=s.t%3>=2;collect(s);if(s.hazardActive&&overlap(e,s.hazard)||s.t>=p.time)s.status='lost';else if(!s.items.length)s.status='won';break;
-case 'platform':move(s,'x',x*p.speed*DT);e.x=clamp(e.x,0,W-e.w);if(edge('action')&&s.grounded){s.vy=-p.jump;s.grounded=false;}s.vy+=p.gravity*DT;const hit=move(s,'y',s.vy*DT);s.grounded=hit&&s.vy>=0;if(hit)s.vy=0;collect(s);if(e.y>H)s.status='lost';else if(!s.items.length&&overlap(e,s.goal))s.status='won';break;
+case 'platform':move(s,'x',x*p.speed*DT);e.x=clamp(e.x,0,s.worldWidth-e.w);if(edge('action')&&s.grounded){s.vy=-p.jump;s.grounded=false;}s.vy+=p.gravity*DT;const hit=move(s,'y',s.vy*DT);s.grounded=hit&&s.vy>=0;if(hit)s.vy=0;collect(s);if(e.y>H)s.status='lost';else if(!s.items.length&&overlap(e,s.goal))s.status='won';break;
 case 'flight':if(edge('action'))s.vy=-p.impulse;s.vy+=p.gravity*DT;e.y+=s.vy*DT;for(const b of s.pipes){b.x-=p.speed*DT;const top=b.y-p.gap/2,bottom=b.y+p.gap/2;if(overlap(e,rect(b.x,0,48,top))||overlap(e,rect(b.x,bottom,48,H-bottom)))s.status='lost';if(!b.passed&&b.x+48<e.x){b.passed=true;s.score++;}}if(e.y<0||e.y+e.h>H)s.status='lost';if(s.score===3&&s.status==='playing')s.status='won';break;
 case 'launch':if(!s.launched){s.angle=clamp(s.angle+x*45*DT,15,75);s.power=clamp(s.power-y*120*DT,220,600);if(edge('action')){s.launched=true;s.shots++;const a=s.angle*Math.PI/180;s.vx=Math.cos(a)*s.power;s.vy=-Math.sin(a)*s.power;}}else{s.vy+=p.gravity*DT;e.x+=s.vx*DT;e.y+=s.vy*DT;if(overlap(e,s.goal)){s.score=1;s.status='won';}else if(e.x>W||e.y>380||e.y<-300){s.launched=false;e.x=65;e.y=355;if(s.shots>=3)s.status='lost';}}break;
 case 'shooter':e.x=clamp(e.x+x*p.speed*DT,0,W-e.w);s.cool-=DT;if(input.action&&s.cool<=0){s.bullets.push(rect(e.x+10,e.y-8,6,12));s.cool=.25;}for(const b of s.items)b.y+=p.enemySpeed*DT;for(const b of s.bullets){b.y-=p.projectile*DT;const i=s.items.findIndex(t=>overlap(b,t));if(i>=0){s.items.splice(i,1);s.score++;b.dead=true;}}s.bullets=s.bullets.filter(b=>!b.dead&&b.y>-12);if(s.items.some(b=>b.y+b.h>=e.y))s.status='lost';else if(!s.items.length)s.status='won';break;
@@ -75,5 +76,8 @@ case 'quest':move(s,'x',x*p.speed*DT/(x&&y?Math.SQRT2:1));move(s,'y',y*p.speed*D
 case 'maze':move(s,'x',x*p.speed*DT/(x&&y?Math.SQRT2:1));move(s,'y',y*p.speed*DT/(x&&y?Math.SQRT2:1));e.x=clamp(e.x,0,W-e.w);e.y=clamp(e.y,0,H-e.h);collect(s);if(!s.items.length&&overlap(e,s.goal))s.status='won';else if(s.t>=p.time)s.status='lost';break;
 }applyRules(s);s.last={...input};return s;}
 function step(s,seconds,input={}){if(!Number.isFinite(seconds)||seconds<0||seconds>.25)throw Error('Passo inválido');s.acc+=seconds;while(s.acc+1e-10>=DT){s.acc-=DT;tick(s,input);}return s;}
-const api={catalog,template,validate,create,tick,step,overlap,editable,layout,validateLayout,transmission,validateRules,ruleMetrics,W,H,DT};if(typeof module!=='undefined')module.exports=api;else root.SGTemplates=api;
+// World coordinates are independent of the viewport. Older projects remain 800px wide.
+function cameraX(s){return clamp(s.player.x+s.player.w/2-W/2,0,Math.max(0,s.worldWidth-W));}
+function longPlatform(){const p=template('platform');p.name='Expedição das ilhas';p.layout={width:2400,player:rect(40,336,24,24),solids:[rect(0,360,400,90),rect(465,360,435,90),rect(965,360,435,90),rect(1465,360,435,90),rect(1965,360,435,90)],items:[150,650,1150,1650,2150].map(x=>rect(x,330,18,18)),goal:rect(2320,302,18,58)};return validate(p);}
+const api={catalog,cameraX,longPlatform,template,validate,create,tick,step,overlap,editable,layout,validateLayout,transmission,validateRules,ruleMetrics,W,H,DT};if(typeof module!=='undefined')module.exports=api;else root.SGTemplates=api;
 })(globalThis);
