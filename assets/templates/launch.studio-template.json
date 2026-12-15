@@ -1,0 +1,11 @@
+{
+  "schema": "studio.games.template/1",
+  "template": "launch",
+  "name": "Estilingue orbital",
+  "dimension": "2D",
+  "params": {
+    "gravity": 420,
+    "power": 465,
+    "angle": 42
+  }
+}
