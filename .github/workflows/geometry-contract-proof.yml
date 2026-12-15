@@ -1,0 +1,58 @@
+name: Canonical geometry contract proof
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/geometry-contract-proof.yml']
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: npm test
+      - run: pip install playwright
+      - run: python -m playwright install --with-deps chromium
+      - name: Check canonical topology in the actual editor
+        run: |
+          mkdir -p geometry-evidence
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as p:
+              b=p.chromium.launch(args=['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+              page=b.new_page(viewport={'width':1440,'height':1000})
+              errors=[]
+              page.on('pageerror',lambda e:errors.append(str(e)))
+              page.goto((Path.cwd()/'oficina.html').as_uri())
+              scene=page.evaluate("""() => {const p=SGCore.blank('Geometria canônica: seis primitivas');p.area=14;SGQuality.apply(p,4);p.entities=SGCore.types.map((shape,i)=>SGCore.entity(shape,{name:shape,shape,size:[1.5,1.8,1.5],position:[(i%3-1)*3,0,(Math.floor(i/3)-.5)*4],rotationY:25,color:['#40c9c9','#71b6e8','#d8b16a','#d888b6','#99c66e','#a59cdb'][i]}));return p;}""")
+              page.locator('#file').set_input_files({'name':'canonical.json','mimeType':'application/json','buffer':json.dumps(scene).encode()})
+              page.locator('[data-tab="workspace"]').click()
+              page.get_by_role('button',name='Visão geral',exact=True).click()
+              assert page.locator('#mode').inner_text()=='WebGL'
+              report=page.evaluate("""p => {const rows=[];for(const quality of ['low','medium','high','ultra','cinema']){p.render.quality=quality;const tris=SGRenderer.geometry(p);for(const e of p.entities){const ts=tris.filter(t=>t.id===e.id);const bad=ts.filter(t=>{const [a,b,c]=t.v,u=b.map((x,i)=>x-a[i]),v=c.map((x,i)=>x-a[i]);return Math.hypot(u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0])<1e-10;}).length;rows.push({quality,shape:e.shape,triangles:ts.length,degenerate:bad,valid:SGSolid.closedSolid(SGGeometry.build(e.shape)).valid});}}return rows;}""",scene)
+              assert len(report)==30 and all(x['valid'] and x['degenerate']==0 for x in report)
+              page.get_by_role('button',name='Auditar sólidos e superfícies da cena',exact=True).click()
+              assert page.get_by_text('Nenhuma irregularidade encontrada pelos testes atuais.',exact=True).count()==1
+              page.wait_for_timeout(500)
+              page.screenshot(path='geometry-evidence/01-canonical-editor.png')
+              page.locator('#view').screenshot(path='geometry-evidence/02-viewport.png')
+              assert not errors,errors
+              Path('geometry-evidence/contract-report.json').write_text(json.dumps(report,indent=2))
+              Path('geometry-evidence/canonical-scene.json').write_text(json.dumps(scene,indent=2))
+              b.close()
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: canonical-geometry-evidence
+          path: geometry-evidence/
+          if-no-files-found: warn
