@@ -1,0 +1,10 @@
+{
+  "schema": "studio.games.template/1",
+  "template": "gears",
+  "name": "Oficina de engrenagens",
+  "dimension": "2D",
+  "params": {
+    "teeth": 12,
+    "drive": 20
+  }
+}
