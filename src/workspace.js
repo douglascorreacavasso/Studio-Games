@@ -46,7 +46,10 @@ function store(initial){
  redo(){if(redo.length){undo.push(w);w=redo.pop();}return active(w);}
  };
 }
+// Audit all levels without mutating them. Legacy documents can still be opened
+// to repair them; the report is explicit rather than silently rewriting data.
+function auditWorkspace(w){validate(w);const levels=w.levels.map(l=>({id:l.id,name:l.scene.name,issues:S.audit(l.scene)}));return {schema:'studio.games.audit/1',levels,total:levels.reduce((n,l)=>n+l.issues.length,0)};}
 function importProject(raw){return raw?.schema==='studio.games.workspace/1'?clone(validate(raw)):create(C.fromXodo(raw));}
-const api={validate,create,add,select,setEntry,save,remove,active,store,importProject,addTransition,removeTransition};
+const api={validate,create,add,select,setEntry,save,remove,active,store,importProject,auditWorkspace,addTransition,removeTransition};
 if(typeof module!=='undefined')module.exports=api;else root.SGWorkspace=api;
 })(globalThis);
