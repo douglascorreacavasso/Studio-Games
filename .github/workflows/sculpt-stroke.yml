@@ -83,7 +83,8 @@ jobs:
               page.keyboard.press('Escape')
               page.mouse.up()
               page.wait_for_timeout(300)
-              assert page.locator('#view').screenshot()==after
+              assert snapshot()==changed, 'Escape changed the saved scene'
+              page.locator('#view').screenshot(path='stroke-evidence/04b-escape.png')
               click('Selecionar faces na tela')
               page.wait_for_timeout(350)
               page.locator('#view').scroll_into_view_if_needed()
@@ -100,6 +101,28 @@ jobs:
               m,n=changed_meshes[0]
               assert len(n['faces'])==len(m['faces'])+6 and len(n['vertices'])==len(m['vertices'])+3
               page.screenshot(path='stroke-evidence/06-inset.png')
+              page.get_by_label('Distância local de extrusão',exact=True).fill('-.005')
+              click('Extrudar face selecionada')
+              after_extrude=snapshot()
+              delta=[(x['mesh'],y['mesh']) for x,y in zip(after_inset['entities'],after_extrude['entities']) if x.get('mesh')!=y.get('mesh')]
+              assert len(delta)==1 and len(delta[0][1]['faces'])==len(delta[0][0]['faces'])+6
+              page.screenshot(path='stroke-evidence/07-extrusao.png')
+              click('Selecionar arestas na tela')
+              page.wait_for_timeout(350)
+              page.locator('#view').scroll_into_view_if_needed()
+              xy=page.evaluate("""() => {const c=document.querySelector('#gizmo'),r=c.getBoundingClientRect(),d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;for(let y=5;y<c.height-5;y++)for(let x=5;x<c.width-5;x++){const i=(y*c.width+x)*4;if(d[i]===255&&d[i+1]===208&&d[i+2]===94&&d[i+3]===255)return [r.left+x,r.top+y];}throw Error('Edge highlight missing');}""")
+              page.mouse.click(*xy)
+              page.screenshot(path='stroke-evidence/08-aresta.png')
+              click('Dividir aresta selecionada')
+              split=snapshot()
+              delta=[(x['mesh'],y['mesh']) for x,y in zip(after_extrude['entities'],split['entities']) if x.get('mesh')!=y.get('mesh')]
+              assert len(delta)==1 and len(delta[0][1]['vertices'])==len(delta[0][0]['vertices'])+1
+              assert len(delta[0][1]['faces'])==len(delta[0][0]['faces'])+2
+              page.screenshot(path='stroke-evidence/09-divisao.png')
+              click('Desfazer')
+              assert snapshot()==after_extrude
+              click('Desfazer')
+              assert snapshot()==after_inset
               click('Desfazer')
               assert snapshot()==before_inset
               assert not errors,errors
