@@ -1,0 +1,77 @@
+{
+  "scope": "Eight reference sphere crops; offline comparison using six generated maps, not actual Studio Games WebGL viewport; source lighting and UV unknown.",
+  "metric": "mean absolute RGB error on central disk, 0–255, lower better; not percentage fidelity",
+  "rounds": [
+    "existing recipes",
+    "new recipes",
+    "new recipes + UV scale/light/exposure calibration using same reference"
+  ],
+  "candidateCombinationsPerMaterial": 144,
+  "referenceImages": 14,
+  "completeAssetsApproved": 0,
+  "rows": [
+    [
+      "wood",
+      21.33,
+      29.98,
+      20.39
+    ],
+    [
+      "brick",
+      26.8,
+      24.21,
+      20.76
+    ],
+    [
+      "concrete",
+      37.62,
+      31.78,
+      17.27
+    ],
+    [
+      "diamond plate",
+      37.73,
+      38.51,
+      28.13
+    ],
+    [
+      "fabric",
+      39.45,
+      36.62,
+      29.89
+    ],
+    [
+      "cobble",
+      34.42,
+      37.14,
+      31.59
+    ],
+    [
+      "ground",
+      22.89,
+      24.4,
+      20.09
+    ],
+    [
+      "tile",
+      58.18,
+      43.87,
+      32.39
+    ]
+  ],
+  "mean": [
+    34.8,
+    33.31,
+    25.06
+  ],
+  "generatedMaps": 96,
+  "resolution": 256,
+  "hashCheck": "All sixteen local map sets matched FNV-1a values computed on repository generator; deterministic check, not similarity.",
+  "limitations": [
+    "No complete asset reproduction yet",
+    "Calibration uses same references, not held-out test",
+    "No source PBR maps or multi-view source geometry",
+    "New recipes passed core CI 49634425102; actual viewport proof separately required"
+  ],
+  "status": "NOT APPROVED"
+}
