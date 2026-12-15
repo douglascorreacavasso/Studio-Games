@@ -41,7 +41,22 @@ function nestedShells(mesh,vertices=mesh.vertices){
  for(const a of groups)for(const b of groups){if(a===b||!a.closed||!b.closed||!a.box[0].every((v,i)=>v>b.box[0][i]+EPS&&a.box[1][i]<b.box[1][i]-EPS))continue;if(inside(vertices[a.indices.values().next().value],b))return true;}return false;
 }
 function validSurface(mesh,vertices=mesh.vertices){return mesh.faces.every(f=>{const [a,b,c]=f.map(i=>vertices[i]);return length(cross(sub(b,a),sub(c,a)))>=1e-10;})&&intersections(mesh,vertices,1).length===0&&!nestedShells(mesh,vertices);}
-function audit(p){const issues=[];const es=p.entities.filter(solid),boxes=es.map(bounds);for(let i=0;i<es.length;i++){const e=es[i];if(e.mesh){const H=typeof module!=='undefined'?require('./rig.js'):root.SGRig,info=inspect(e.mesh,e.rig?H.deform(e.mesh,e.rig,e.size):e.mesh.vertices);if(info.crossing.length||info.nested||info.degenerate||info.open||info.nonManifold||info.orientation||info.components!==1)issues.push({id:e.id,type:'mesh',...info});}for(let j=0;j<i;j++)if(overlap(boxes[i],boxes[j]))issues.push({id:e.id,other:es[j].id,type:'bounds'});}return issues;}
+// Narrow phase for small closed convex meshes and box/ramp primitives.
+// Separating axes include face normals and pairwise edge directions.
+function convex(e){
+ if(e.rig)return null;let m=e.mesh;if(!m){if(!['box','slab','ramp'].includes(e.shape))return null;const v=[[-.5,0,-.5],[.5,0,-.5],[.5,0,.5],[-.5,0,.5],[-.5,1,-.5],[.5,1,-.5],[-.5,1,.5],[.5,1,.5]];m=e.shape==='ramp'?{vertices:v.slice(0,6),faces:[[0,1,2],[0,2,3],[0,4,5],[0,5,1],[1,5,2],[3,4,0],[4,3,2],[4,2,5]]}:{vertices:v,faces:[[0,1,2],[0,2,3],[4,6,7],[4,7,5],[0,4,5],[0,5,1],[1,5,7],[1,7,2],[2,7,6],[2,6,3],[3,6,4],[3,4,0]]};}
+ if(m.vertices.length>128||m.faces.length>128)return null;
+ const a=e.rotationY*Math.PI/180,c=Math.cos(a),s=Math.sin(a),v=m.vertices.map(q=>{const [x,y,z]=q.map((x,i)=>x*e.size[i]);return [e.position[0]+c*x+s*z,e.position[1]+y,e.position[2]-s*x+c*z];}),normals=[],directions=[],edges=new Map();
+ const addAxis=(list,d)=>{const l=length(d);if(l<EPS)return;const u=d.map(x=>x/l);if(!list.some(x=>Math.abs(dot(x,u))>1-1e-8))list.push(u);};
+ for(const f of m.faces){const [a,b,c]=f.map(i=>v[i]),n=cross(sub(b,a),sub(c,a)),l=length(n);if(l<EPS)return null;const u=n.map(x=>x/l),d=v.map(x=>dot(sub(x,a),u));if(d.some(x=>x>1e-7)&&d.some(x=>x<-1e-7))return null;addAxis(normals,n);for(let i=0;i<3;i++){const x=f[i],y=f[(i+1)%3],key=[Math.min(x,y),Math.max(x,y)].join(':');edges.set(key,(edges.get(key)||0)+1);addAxis(directions,sub(v[y],v[x]));}}
+ if([...edges.values()].some(n=>n!==2))return null;return {v,normals,directions};
+}
+function convexSweep(a,b,delta=[0,0,0]){
+ let enter=0,exit=1;const axes=[...a.normals,...b.normals];for(const x of a.directions)for(const y of b.directions){const n=cross(x,y),l=length(n);if(l>EPS)axes.push(n.map(v=>v/l));}
+ for(const axis of axes){const A=a.v.map(p=>dot(p,axis)),B=b.v.map(p=>dot(p,axis)),low=Math.min(...B)-Math.max(...A)+EPS,high=Math.max(...B)-Math.min(...A)-EPS,v=dot(delta,axis);if(low>=high)return false;if(Math.abs(v)<EPS){if(!(low<0&&high>0))return false;}else{enter=Math.max(enter,Math.min(low/v,high/v));exit=Math.min(exit,Math.max(low/v,high/v));if(enter>=exit)return false;}}return enter<exit&&enter<1&&exit>0;
+}
+function pairVolume(a,b,ab=bounds(a),bb=bounds(b)){const broad=volume(ab,bb);if(!broad)return 0;const x=convex(a),y=convex(b);return x&&y&&!convexSweep(x,y)?0:broad;}
+function audit(p){const issues=[];const es=p.entities.filter(solid),boxes=es.map(bounds);for(let i=0;i<es.length;i++){const e=es[i];if(e.mesh){const H=typeof module!=='undefined'?require('./rig.js'):root.SGRig,info=inspect(e.mesh,e.rig?H.deform(e.mesh,e.rig,e.size):e.mesh.vertices);if(info.crossing.length||info.nested||info.degenerate||info.open||info.nonManifold||info.orientation||info.components!==1)issues.push({id:e.id,type:'mesh',...info});}for(let j=0;j<i;j++)if(pairVolume(e,es[j],boxes[i],boxes[j])>0)issues.push({id:e.id,other:es[j].id,type:'bounds'});}return issues;}
 // Check edits atomically; legacy intersections are reported, not silently destroyed.
 const geom=e=>JSON.stringify([e.position,e.size,e.rotationY,e.shape,e.mesh,e.rig?.pose,e.rig?.weights,e.rig?.fit,e.collision,e.role]);
 function validateEdit(before,after){
@@ -52,11 +67,11 @@ function validateEdit(before,after){
  for(const e of es){if(!changed.has(e.id))continue;const o=old.get(e.id);
  if(e.mesh&&(!o||JSON.stringify([e.mesh,e.rig?.pose,e.rig?.weights,e.rig?.fit,e.size])!==JSON.stringify([o.mesh,o.rig?.pose,o.rig?.weights,o.rig?.fit,o.size]))){const v=e.rig?H.deform(e.mesh,e.rig,e.size):e.mesh.vertices;if(!validSurface(e.mesh,v)||e.rig&&!validSurface(e.mesh))throw Error('Superfícies se atravessam ou são degeneradas: '+e.name);if(e.rig&&v.some(q=>q[1]<-1e-7))throw Error('Pose atravessa a base local: '+e.name);}
  const a=boxes.get(e.id),a0=prior(o);
- for(const b of es){if(b===e)continue;const b1=boxes.get(b.id),ob=old.get(b.id),b0=prior(ob),prev=a0&&b0?volume(a0,b0):0,now=volume(a,b1);
+ for(const b of es){if(b===e)continue;const b1=boxes.get(b.id),ob=old.get(b.id),b0=prior(ob),prev=a0&&b0?pairVolume(o,ob,a0,b0):0,now=pairVolume(e,b,a,b1);
  if(now>prev+EPS)throw Error('Colisão sólida: '+e.name+' × '+b.name+' (contato permitido; penetração bloqueada)');
- if(a0&&b0&&o&&ob&&e.rotationY===o.rotationY&&b.rotationY===ob.rotationY&&JSON.stringify(e.size)===JSON.stringify(o.size)&&JSON.stringify(b.size)===JSON.stringify(ob.size)&&JSON.stringify(e.mesh)===JSON.stringify(o.mesh)&&JSON.stringify(b.mesh)===JSON.stringify(ob.mesh)&&JSON.stringify(e.rig?.pose)===JSON.stringify(o.rig?.pose)&&JSON.stringify(b.rig?.pose)===JSON.stringify(ob.rig?.pose)){const delta=e.position.map((v,i)=>v-o.position[i]-(b.position[i]-ob.position[i]));if(delta.some(v=>Math.abs(v)>EPS)&&translationBlocked(a0,b0,delta))throw Error('Trajetória bloqueada: '+e.name+' × '+b.name);}
+ if(a0&&b0&&o&&ob&&e.rotationY===o.rotationY&&b.rotationY===ob.rotationY&&JSON.stringify(e.size)===JSON.stringify(o.size)&&JSON.stringify(b.size)===JSON.stringify(ob.size)&&JSON.stringify(e.mesh)===JSON.stringify(o.mesh)&&JSON.stringify(b.mesh)===JSON.stringify(ob.mesh)&&JSON.stringify(e.rig?.pose)===JSON.stringify(o.rig?.pose)&&JSON.stringify(b.rig?.pose)===JSON.stringify(ob.rig?.pose)){const delta=e.position.map((v,i)=>v-o.position[i]-(b.position[i]-ob.position[i]));const ca=convex(o),cb=convex(ob),blocked=ca&&cb&&prev===0?convexSweep(ca,cb,delta):translationBlocked(a0,b0,delta);if(delta.some(v=>Math.abs(v)>EPS)&&blocked)throw Error('Trajetória bloqueada: '+e.name+' × '+b.name);}
  }}
  return after;
 }
-const api={solid,bounds,volume,overlap,swept,translationBlocked,crosses,intersections,nestedShells,inspect,validSurface,audit,validateEdit};if(typeof module!=='undefined')module.exports=api;else root.SGSolid=api;
+const api={solid,bounds,volume,overlap,swept,translationBlocked,crosses,intersections,nestedShells,inspect,validSurface,convex,convexSweep,pairVolume,audit,validateEdit};if(typeof module!=='undefined')module.exports=api;else root.SGSolid=api;
 })(globalThis);
