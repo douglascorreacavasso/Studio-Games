@@ -37,8 +37,8 @@ jobs:
               lib=popup.value
               lib.on('pageerror',lambda e:errors.append(str(e)))
               lib.wait_for_load_state()
-              assert lib.locator('#cards button').count()==10
-              for i in ['line','platform','flight','launch','shooter','gears','mystery','maze','iso','race']:
+              assert lib.locator('#cards button').count()==13
+              for i in ['line','platform','flight','launch','shooter','gears','mystery','maze','iso','race','strategy','factory','quest']:
                   lib.locator(f'[data-template="{i}"]').click()
                   lib.wait_for_timeout(150)
                   lib.locator('#game').screenshot(path=str(out/f'{i}.png'))
@@ -85,6 +85,20 @@ jobs:
                   lib.wait_for_timeout(100)
               assert 'VITÓRIA' not in lib.locator('#status').inner_text()
               lib.screenshot(path=str(out/'gear-load.png'))
+              lib.locator('[data-template="line"]').click()
+              lib.locator('#ruleAt').fill('0.5')
+              lib.locator('#ruleEffect').select_option('bonus')
+              lib.locator('#ruleAmount').fill('17')
+              lib.locator('#ruleMessage').fill('Bônus de teste')
+              lib.locator('#addRule').click()
+              ruled=json.loads(lib.locator('#json').input_value())
+              assert ruled['rules'][0]['amount']==17
+              lib.locator('#play').click()
+              lib.wait_for_function("Number(document.querySelector('#status').textContent.split(' · ')[1].split(' ')[0])>=1.0",timeout=20000)
+              lib.screenshot(path=str(out/'rule-editor.png'))
+              lib.locator('#restart').click()
+              assert json.loads(lib.locator('#json').input_value())==ruled
+              (out/'custom-rule.json').write_text(json.dumps(ruled,indent=2))
               lib.close()
               page.locator('[data-tab="env"]').click()
               page.get_by_role('button',name='Abrir laboratório de atmosfera (nova cena)').click()
@@ -121,9 +135,9 @@ jobs:
           assert diff>.01,diff
           isolated={name:sum(ImageStat.Stat(ImageChops.difference(Image.open(out/f'{name}-only.png').convert('RGB'),b)).mean)/3 for name in ['particles','reflection','haze']}
           assert all(v>.005 for v in isolated.values()),isolated
-          (out/'report.json').write_text(json.dumps({'templates':10,'browser_win':'line','exported':q,'atmosphere_pixel_mean_absolute_difference':diff,'isolated_pixel_differences':isolated,'geometry_preserved':True},indent=2))
-          sheet=Image.new('RGB',(1000,960),'#132535');draw=ImageDraw.Draw(sheet)
-          for n,i in enumerate(['line','platform','flight','launch','shooter','gears','mystery','maze','iso','race']):
+          (out/'report.json').write_text(json.dumps({'templates':13,'browser_win':'line','exported':q,'atmosphere_pixel_mean_absolute_difference':diff,'isolated_pixel_differences':isolated,'geometry_preserved':True},indent=2))
+          sheet=Image.new('RGB',(1000,1280),'#132535');draw=ImageDraw.Draw(sheet)
+          for n,i in enumerate(['line','platform','flight','launch','shooter','gears','mystery','maze','iso','race','strategy','factory','quest']):
               im=Image.open(out/f'{i}.png');im.thumbnail((250,280));x=n%4*250;y=n//4*320;sheet.paste(im,(x,y+24));draw.text((x+8,y+5),i,fill='white')
           sheet.save(out/'templates.jpg',quality=92)
           PY
