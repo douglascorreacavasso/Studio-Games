@@ -75,13 +75,23 @@ jobs:
               page.get_by_role('button',name='Aplicar atmosfera',exact=True).click()
               page.wait_for_timeout(500)
               page.locator('#view').screenshot(path=str(out/'atmosphere-off.png'))
+              # Isolate every atmosphere feature on the same camera and material.
+              for label,value,name in [('Partículas flutuantes (0–400)','220','particles'),('Reflexo ambiental (0–1)','.85','reflection'),('Bruma atmosférica (0–1)','.16','haze')]:
+                  page.get_by_label(label,exact=True).fill(value)
+                  page.get_by_role('button',name='Aplicar atmosfera',exact=True).click()
+                  page.wait_for_timeout(400)
+                  page.locator('#view').screenshot(path=str(out/f'{name}-only.png'))
+                  page.get_by_label(label,exact=True).fill('0')
+                  page.get_by_role('button',name='Aplicar atmosfera',exact=True).click()
               assert snapshot()['entities']==scene['entities']
               assert not errors,errors
               b.close()
           a=Image.open(out/'atmosphere-on.png').convert('RGB');b=Image.open(out/'atmosphere-off.png').convert('RGB')
           diff=sum(ImageStat.Stat(ImageChops.difference(a,b)).mean)/3
           assert diff>.01,diff
-          (out/'report.json').write_text(json.dumps({'templates':8,'browser_win':'line','exported':q,'atmosphere_pixel_mean_absolute_difference':diff,'geometry_preserved':True},indent=2))
+          isolated={name:sum(ImageStat.Stat(ImageChops.difference(Image.open(out/f'{name}-only.png').convert('RGB'),b)).mean)/3 for name in ['particles','reflection','haze']}
+          assert all(v>.005 for v in isolated.values()),isolated
+          (out/'report.json').write_text(json.dumps({'templates':8,'browser_win':'line','exported':q,'atmosphere_pixel_mean_absolute_difference':diff,'isolated_pixel_differences':isolated,'geometry_preserved':True},indent=2))
           sheet=Image.new('RGB',(1000,640),'#132535');draw=ImageDraw.Draw(sheet)
           for n,i in enumerate(['line','platform','flight','launch','shooter','gears','mystery','maze']):
               im=Image.open(out/f'{i}.png');im.thumbnail((250,280));x=n%4*250;y=n//4*320;sheet.paste(im,(x,y+24));draw.text((x+8,y+5),i,fill='white')
