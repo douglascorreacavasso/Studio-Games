@@ -1,20 +1,19 @@
 (function(root){'use strict';
 // Bounded 2D grid A* with conservative clearance and continuous segment checks.
 const dist=(a,b)=>Math.hypot(a[0]-b[0],a[2]-b[2]);
-function obstacles(p,e){
- const pad=Math.hypot(e.size[0],e.size[2])/2+.04;
- return p.entities.filter(o=>o.id!==e.id&&!o.collectedBy&&o.role!=='environment'&&!(o.group&&o.group===e.group)).map(o=>{const a=o.rotationY*Math.PI/180,c=Math.abs(Math.cos(a)),s=Math.abs(Math.sin(a)),w=(o.size[0]*c+o.size[2]*s)/2+pad,d=(o.size[0]*s+o.size[2]*c)/2+pad;return [o.position[0]-w,o.position[2]-d,o.position[0]+w,o.position[2]+d];});
+function obstacles(p,e,pad=Math.hypot(e.size[0],e.size[2])/2+.04,ignore=null){
+ return p.entities.filter(o=>o.id!==e.id&&o.id!==ignore&&!o.collectedBy&&o.role!=='environment'&&!(o.group&&o.group===e.group)).map(o=>{const a=o.rotationY*Math.PI/180,c=Math.abs(Math.cos(a)),s=Math.abs(Math.sin(a)),w=(o.size[0]*c+o.size[2]*s)/2+pad,d=(o.size[0]*s+o.size[2]*c)/2+pad;return [o.position[0]-w,o.position[2]-d,o.position[0]+w,o.position[2]+d];});
 }
 function clear(a,b,boxes){for(const [x,z,X,Z] of boxes){let low=0,high=1;for(const [j,min,max] of [[0,x,X],[2,z,Z]]){const v=b[j]-a[j];if(Math.abs(v)<1e-9){if(a[j]<min||a[j]>max){low=2;break;}}else{const t=(min-a[j])/v,u=(max-a[j])/v;low=Math.max(low,Math.min(t,u));high=Math.min(high,Math.max(t,u));if(low>high)break;}}if(low<=high&&low<=1&&high>=0)return false;}return true;}
-function plan(p,e,target,radius=.3){
+function plan(p,e,target,radius=.3,accept=()=>true){
  const boxes=obstacles(p,e),start=e.position,margin=Math.hypot(e.size[0],e.size[2])/2+.05,half=p.area/2-margin;
  if(half<=0)return null;
  const inside=q=>Math.abs(q[0])<=half&&Math.abs(q[2])<=half,open=q=>inside(q)&&clear(q,q,boxes);
- if(dist(start,target)<=radius)return [];
- if(open(target)&&clear(start,target,boxes))return [target.slice()];
+ if(dist(start,target)<=radius&&accept(start))return [];
+ if(accept(target)&&open(target)&&clear(start,target,boxes))return [target.slice()];
  // Coarsen large maps; bounded search, no diagonal corner cutting.
  const n=Math.min(81,Math.max(9,Math.ceil(half*2/.4)+1)),step=2*half/(n-1),point=(i)=>[-half+(i%n)*step,start[1],-half+Math.floor(i/n)*step];
- let first=[],goal=[];for(let i=0;i<n*n;i++){const q=point(i);if(!open(q))continue;if(dist(start,q)<=step*1.6&&clear(start,q,boxes))first.push(i);if(dist(q,target)<=radius||(open(target)&&dist(q,target)<=step*1.6&&clear(q,target,boxes)))goal.push(i);}
+ let first=[],goal=[];for(let i=0;i<n*n;i++){const q=point(i);if(!open(q))continue;if(dist(start,q)<=step*1.6&&clear(start,q,boxes))first.push(i);if((dist(q,target)<=radius&&accept(q))||(accept(target)&&open(target)&&dist(q,target)<=step*1.6&&clear(q,target,boxes)))goal.push(i);}
  if(!first.length||!goal.length)return null;
  const end=new Set(goal),g=new Float64Array(n*n).fill(Infinity),parent=new Int32Array(n*n).fill(-1),seen=new Uint8Array(n*n),queue=[];for(const i of first){g[i]=dist(start,point(i));queue.push(i);}
  const h=i=>Math.max(0,dist(point(i),target)-radius);let found=-1;
