@@ -156,7 +156,7 @@ function repairSolid(mesh){
  const used=new Map(),clean=[];for(const f of faces)for(let j=0;j<3;j++){const i=f[j];if(!used.has(i)){used.set(i,clean.length);clean.push(vertices[i]);}f[j]=used.get(i);}
  const result={vertices:clean,faces},info=closedSolid(result);if(!info.valid)throw Error('Reparo insuficiente: cruzamentos, volume inválido ou vértices não-manifold');return {mesh:result,removedVertices:mesh.vertices.length-clean.length,removedFaces:removed,reversed,info};
 }
-function audit(p){const issues=[];const es=p.entities.filter(solid),boxes=es.map(bounds);for(let i=0;i<es.length;i++){const e=es[i];if(e.mesh){const H=typeof module!=='undefined'?require('./rig.js'):root.SGRig,info=inspect(e.mesh,e.rig?H.deform(e.mesh,e.rig,e.size):e.mesh.vertices);if(info.crossing.length||info.nested||info.degenerate||info.open||info.nonManifold||info.orientation||info.components!==1)issues.push({id:e.id,type:'mesh',...info});}for(let j=0;j<i;j++)if(pairVolume(e,es[j],boxes[i],boxes[j])>0)issues.push({id:e.id,other:es[j].id,type:'bounds'});}return issues;}
+function audit(p){const issues=[];const es=p.entities.filter(solid),boxes=es.map(bounds);for(let i=0;i<es.length;i++){const e=es[i];if(e.mesh){const H=typeof module!=='undefined'?require('./rig.js'):root.SGRig,info=closedSolid(e.mesh,e.rig?H.deform(e.mesh,e.rig,e.size):e.mesh.vertices);if(!info.valid||e.rig&&info.components!==1)issues.push({id:e.id,type:'mesh',...info});}for(let j=0;j<i;j++)if(pairVolume(e,es[j],boxes[i],boxes[j])>0)issues.push({id:e.id,other:es[j].id,type:'bounds'});}return issues;}
 // Check edits atomically; legacy intersections are reported, not silently destroyed.
 const geom=e=>JSON.stringify([e.position,e.size,e.rotationY,e.shape,e.mesh,e.rig?.pose,e.rig?.weights,e.rig?.fit,e.collision,e.role]);
 function validateEdit(before,after){
@@ -165,7 +165,7 @@ function validateEdit(before,after){
  const es=after.entities.filter(solid),boxes=new Map(es.map(e=>[e.id,bounds(e)])),previous=new Map();
  function prior(e){if(!e||!solid(e))return null;if(!previous.has(e.id))previous.set(e.id,bounds(e));return previous.get(e.id);}
  for(const e of es){if(!changed.has(e.id))continue;const o=old.get(e.id);
- if(e.mesh&&(!o||JSON.stringify([e.mesh,e.rig?.pose,e.rig?.weights,e.rig?.fit,e.size])!==JSON.stringify([o.mesh,o.rig?.pose,o.rig?.weights,o.rig?.fit,o.size]))){const v=e.rig?H.deform(e.mesh,e.rig,e.size):e.mesh.vertices;if(!validSurface(e.mesh,v)||e.rig&&!validSurface(e.mesh))throw Error('Superfícies se atravessam ou são degeneradas: '+e.name);if(e.rig&&v.some(q=>q[1]<-1e-7))throw Error('Pose atravessa a base local: '+e.name);}
+ if(e.mesh&&(!o||!solid(o)||JSON.stringify([e.mesh,e.rig?.pose,e.rig?.weights,e.rig?.fit,e.size])!==JSON.stringify([o.mesh,o.rig?.pose,o.rig?.weights,o.rig?.fit,o.size]))){const v=e.rig?H.deform(e.mesh,e.rig,e.size):e.mesh.vertices;if(!validSurface(e.mesh,v)||e.rig&&!validSurface(e.mesh))throw Error('Superfícies se atravessam ou são degeneradas: '+e.name);const info=closedSolid(e.mesh,v);if(!info.valid)throw Error('Malha sólida inválida (aberta, não-manifold, orientação ou volume): '+e.name);if(e.rig&&v.some(q=>q[1]<-1e-7))throw Error('Pose atravessa a base local: '+e.name);}
  const a=boxes.get(e.id),a0=prior(o);
  for(const b of es){if(b===e)continue;const b1=boxes.get(b.id),ob=old.get(b.id),b0=prior(ob),prev=a0&&b0?pairVolume(o,ob,a0,b0):0,now=pairVolume(e,b,a,b1);
  if(now>prev+EPS)throw Error('Colisão sólida: '+e.name+' × '+b.name+' (contato permitido; penetração bloqueada)');
