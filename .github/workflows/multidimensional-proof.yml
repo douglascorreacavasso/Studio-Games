@@ -51,10 +51,25 @@ jobs:
               assert q['name']=='Minha versão da linha' and q['params']['speed']==250
               lib.locator('#play').click()
               lib.keyboard.down('ArrowRight')
-              lib.wait_for_timeout(2400)
-              lib.keyboard.up('ArrowRight')
+              try:lib.wait_for_function("document.querySelector('#status').textContent.includes('VITÓRIA')",timeout=20000)
+              finally:lib.keyboard.up('ArrowRight')
               assert 'VITÓRIA' in lib.locator('#status').inner_text()
               lib.screenshot(path=str(out/'library-win.png'))
+              lib.locator('[data-template="maze"]').click()
+              lib.locator('#addItem').click()
+              edited=json.loads(lib.locator('#json').input_value())
+              assert len(edited['layout']['items'])==2
+              lib.locator('[data-layout="x"]').fill('200')
+              lib.locator('[data-layout="y"]').fill('10')
+              lib.locator('#applyObject').click()
+              assert 'sobrepostos' in lib.locator('#layoutStatus').inner_text()
+              assert json.loads(lib.locator('#json').input_value())==edited
+              lib.locator('#undoLayout').click()
+              assert 'layout' not in json.loads(lib.locator('#json').input_value())
+              lib.locator('#redoLayout').click()
+              assert json.loads(lib.locator('#json').input_value())==edited
+              lib.screenshot(path=str(out/'map-editor.png'))
+              (out/'edited-map.json').write_text(json.dumps(edited,indent=2))
               lib.close()
               page.locator('[data-tab="env"]').click()
               page.get_by_role('button',name='Abrir laboratório de atmosfera (nova cena)').click()
