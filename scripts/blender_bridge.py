@@ -2,7 +2,7 @@
 Run: blender -b --python scripts/blender_bridge.py -- project.json output.blend [--render image.png] [--rig] [--physics]
 No scripts or paths from project JSON are executed. Coordinate conversion: Y-up -> Z-up.
 """
-import argparse, json, math, sys, re
+import argparse, json, math, sys, re, shutil, subprocess
 from pathlib import Path
 import bpy
 from mathutils import Vector
@@ -10,6 +10,7 @@ ap=argparse.ArgumentParser()
 ap.add_argument('project',type=Path);ap.add_argument('output',type=Path)
 ap.add_argument('--level');ap.add_argument('--render',type=Path);ap.add_argument('--rig',action='store_true');ap.add_argument('--physics',action='store_true')
 ap.add_argument('--texture-root',type=Path,default=Path(__file__).resolve().parent.parent/'assets'/'pbr');ap.add_argument('--strict-textures',action='store_true');ap.add_argument('--texture-resolution',type=int,choices=[1024,2048,4096]);ap.add_argument('--closeup',action='store_true');ap.add_argument('--test-resolution',type=int,choices=[640,960,1280]);
+ap.add_argument('--procedural-root',type=Path,default=Path(__file__).resolve().parent.parent/'assets'/'procedural-pbr');ap.add_argument('--generate-procedural',action='store_true',help='Generate missing known recipes locally using Node, at up to 2048 px')
 a=ap.parse_args(sys.argv[sys.argv.index('--')+1:])
 if a.project.stat().st_size>15_000_000: raise ValueError('Arquivo excessivo')
 raw=json.loads(a.project.read_text(encoding='utf8'))
@@ -49,27 +50,57 @@ def image_map(asset,channel,path):
         img.colorspace_settings.name='sRGB' if channel=='albedo' else 'Non-Color'
         img.pack();texture_cache[key]=img
     return texture_cache[key]
-def resolve_pack(asset):
-    if not re.fullmatch(r'[A-Za-z0-9]{1,40}',asset):raise ValueError('ID de textura inválido')
+PROCEDURAL_IDS={'Bricks063','Bricks099','Planks011','PaintedMetal015','PaintedMetal006','Fabric001','Ground037','Rock030'}
+DEFAULT_ASSETS={'stone':'Rock030','wood':'Planks011','metal':'PaintedMetal015','fabric':'Fabric001','ground':'Ground037'}
+pack_cache={}
+def resolve_pack(asset,seed=None):
+    if not isinstance(asset,str) or not re.fullmatch(r'[A-Za-z0-9]{1,40}',asset):raise ValueError('ID de textura inválido')
+    if seed is not None and (asset not in PROCEDURAL_IDS or type(seed)!=int or not 0<=seed<=1000000):raise ValueError('Semente procedural inválida')
     preferred=a.texture_resolution or (4096 if quality in ('ultra','cinema') else 2048 if quality=='high' else 1024)
+    key=(asset,seed,preferred)
+    if key in pack_cache:return pack_cache[key]
     order=[preferred]+[v for v in (2048,1024,4096) if v!=preferred]
-    for size in order:
-        if a.strict_textures and size!=preferred:continue
-        d=a.texture_root/asset/str(size);f=d/'material.json'
-        if not f.is_file():continue
+    def read_pack(root,size,procedural=False):
+        d=root/asset/str(size);f=d/'material.json'
+        if not f.is_file():return None
         pack=json.loads(f.read_text(encoding='utf8'));maps=pack['maps']
         if pack.get('id')!=asset or pack.get('resolution')!=size:raise ValueError('Manifesto incompatível: '+asset)
+        if procedural and pack.get('seed')!=(seed if seed is not None else 0):raise ValueError('Semente do pacote incompatível: '+asset)
         if not {'albedo','normal','roughness'}<=maps.keys():raise ValueError('PBR incompleto: '+asset)
         result={}
-        for key,file in maps.items():
-            if not re.fullmatch(r'[a-z_]+\.(png|jpg|jpeg)',file):raise ValueError('Nome de mapa inválido')
+        for channel,file in maps.items():
+            if not isinstance(file,str) or not re.fullmatch(r'[a-z_]+\.(png|jpg|jpeg)',file):raise ValueError('Nome de mapa inválido')
             path=(d/file).resolve()
             if path.parent!=d.resolve() or not path.is_file():raise ValueError('Mapa ausente: '+str(path))
-            result[key]=path
+            result[channel]=path
+        print('PBR',asset,'procedural' if procedural else 'biblioteca instalada',size,'px',flush=True)
+        if size!=preferred:print('AVISO: resolução solicitada',preferred,'não atendida; usando',size,flush=True)
         return result
-    if a.strict_textures:raise FileNotFoundError('Textura não instalada: '+asset+' / '+str(preferred))
-    print('AVISO: textura ausente; usando material procedural:',asset,flush=True)
-    return None
+    if seed is None:
+        for size in order:
+            if a.strict_textures and size!=preferred:continue
+            result=read_pack(a.texture_root,size)
+            if result is not None:pack_cache[key]=result;return result
+        if a.strict_textures:raise FileNotFoundError('Textura de biblioteca não instalada: '+asset+' / '+str(preferred))
+    if asset in PROCEDURAL_IDS:
+        root=a.procedural_root if seed is None else a.procedural_root/('seed-'+str(seed))
+        for size in order:
+            if a.strict_textures and size!=preferred:continue
+            result=read_pack(root,size,True)
+            if result is not None:pack_cache[key]=result;return result
+        if a.generate_procedural:
+            size=min(preferred,2048)
+            if a.strict_textures and size!=preferred:raise ValueError('Gerador procedural limitado a 2048 px; resolução estrita não atendida')
+            node=shutil.which('node')
+            if not node:raise RuntimeError('Node.js necessário para gerar mapas procedurais locais')
+            script=Path(__file__).resolve().parent/'generate-texture.cjs'
+            subprocess.run([node,str(script),asset,str(size),str(root),str(seed or 0)],check=True,timeout=180)
+            result=read_pack(root,size,True)
+            if result is None:raise RuntimeError('Gerador não produziu manifesto')
+            pack_cache[key]=result;return result
+    if seed is not None:raise FileNotFoundError('Receita com semente explícita não instalada; use --generate-procedural: '+asset+' / '+str(seed))
+    print('AVISO: mapas ausentes; material simples, nível de textura não certificado:',asset,flush=True)
+    pack_cache[key]=None;return None
 def add_pbr(m,bs,surface,asset,maps):
     n=m.node_tree.nodes;l=m.node_tree.links
     coord=n.new('ShaderNodeTexCoord');coord.label='UV da malha'
@@ -126,7 +157,7 @@ def add_pbr(m,bs,surface,asset,maps):
     # AO is retained in the material as a separate map, not baked into the albedo.
     # Physical render already accounts for occlusion; use the AO map for game export.
     if 'opacity' in nodes:l.new(nodes['opacity'].outputs['Color'],bs.inputs['Alpha'])
-    m['studio_asset']=asset;m['studio_channels']=','.join(nodes.keys())
+    m['studio_asset']=asset;m['studio_texture_seed']=surface.get('textureSeed',-1);m['studio_channels']=','.join(nodes.keys())
     m['studio_mapping']='UV'
 def material(name,color,surface):
     m=bpy.data.materials.new(name);m.use_nodes=True
@@ -134,7 +165,7 @@ def material(name,color,surface):
     bs.inputs['Base Color'].default_value=(*c,1);bs.inputs['Roughness'].default_value=surface.get('roughness',.65)
     bs.inputs['Metallic'].default_value=surface.get('metallic',0)
     kind=surface.get('kind','stone')
-    asset=surface.get('asset');maps=resolve_pack(asset) if asset and level!=1 else None
+    asset=surface.get('asset');maps=resolve_pack(asset,surface.get('textureSeed')) if asset and level!=1 else None
     if maps:add_pbr(m,bs,surface,asset,maps)
     elif style in ('painted','realistic') and kind!='solid' and level!=1:
         tex=n.new('ShaderNodeTexNoise');tex.inputs['Scale'].default_value=surface.get('scale',4);tex.inputs['Detail'].default_value=2 if style=='painted' else 5
@@ -165,7 +196,8 @@ for e in p['entities']:
     o=bpy.context.object;o.name=e['name'];o['studio_id']=e['id'];o.rotation_euler[2]=math.radians(e['rotationY']);o.scale=(1,1,1) if e.get('mesh') else (w,d,h) if shape=='ramp' else (w/2,d/2,h/2)
     bpy.context.view_layer.objects.active=o;bpy.ops.object.select_all(action='DESELECT');o.select_set(True);bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
     surface=dict(e.get('surface',{}))
-    if surface.get('kind','auto')=='auto':surface['kind']='wood' if e['role']=='environment' else 'metal' if e['role']=='item' else 'fabric' if e['role'] in ('character','npc') else 'stone'
+    if surface.get('kind','auto')=='auto':surface['kind']=('wood' if shape=='cylinder' else 'ground') if e['role']=='environment' else 'metal' if e['role']=='item' else 'fabric' if e['role'] in ('character','npc') else 'stone'
+    if style in ('painted','realistic') and not surface.get('asset') and surface['kind'] in DEFAULT_ASSETS and (a.generate_procedural or not a.strict_textures):surface['asset']=DEFAULT_ASSETS[surface['kind']]
     if surface.get('asset'):
         # Reproject imported primitives after applying scale, so texel scale follows actual geometry.
         bpy.ops.object.mode_set(mode='EDIT');bpy.ops.mesh.select_all(action='SELECT');bpy.ops.uv.cube_project(cube_size=2.0);bpy.ops.object.mode_set(mode='OBJECT')
@@ -175,8 +207,10 @@ for e in p['entities']:
     if quality!='low' and shape in ('box','slab') and not e.get('mesh'):
         mod=o.modifiers.new('Bordas físicas','BEVEL');mod.width=min(w,h,d)*.035;mod.segments=3
     if level is not None and level>=8 and surface.get('asset'):
-        maps=resolve_pack(surface['asset'])
-        if maps and 'height' in maps:
+        maps=resolve_pack(surface['asset'],surface.get('textureSeed'))
+        if a.physics and e.get('collision','solid')!='decoration':
+            print('AVISO: deslocamento visual N8 desativado no sólido físico',e['id'],flush=True)
+        elif maps and 'height' in maps:
             sub=o.modifiers.new('Subdivisão para relevo','SUBSURF');sub.subdivision_type='SIMPLE';requested=int(setting('subdivision',3,0,5));safe=max(0,min(requested,int(math.log(max(1,200000/max(1,len(o.data.polygons))),4))));sub.levels=min(2,safe);sub.render_levels=safe
             tex=bpy.data.textures.new('Altura '+surface['asset'],type='IMAGE');tex.image=image_map(surface['asset'],'height',maps['height'])
             dis=o.modifiers.new('Deslocamento geométrico','DISPLACE');dis.texture=tex;dis.texture_coords='UV';dis.strength=min(setting('displacement',.035,0,.2),min(w,h,d)*.12);dis.mid_level=.5
