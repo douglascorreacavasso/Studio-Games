@@ -1,0 +1,33 @@
+(function(root){'use strict';
+// Shared solid geometry checks. Contact is permitted; penetration is not.
+// Triangle tests use floating-point tolerances, not exact arithmetic.
+const EPS=1e-8,sub=(a,b)=>a.map((v,i)=>v-b[i]),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],length=a=>Math.hypot(...a);
+const solid=e=>!e.collectedBy&&(e.collision==='solid'||(e.collision!=='decoration'&&e.role!=='environment'));
+function boxOf(v){return [[0,1,2].map(i=>Math.min(...v.map(p=>p[i]))),[0,1,2].map(i=>Math.max(...v.map(p=>p[i])))];}
+function bounds(e){const a=e.rotationY*Math.PI/180,c=Math.cos(a),s=Math.sin(a),[w,h,d]=e.size;if(e.mesh){const H=typeof module!=='undefined'?require('./rig.js'):root.SGRig,vs=e.rig?H.deform(e.mesh,e.rig,e.size):e.mesh.vertices.map(v=>v.map((x,i)=>x*e.size[i]));return boxOf(vs.map(([x,y,z])=>[e.position[0]+c*x+s*z,e.position[1]+y,e.position[2]-s*x+c*z]));}const rx=(Math.abs(c)*w+Math.abs(s)*d)/2,rz=(Math.abs(s)*w+Math.abs(c)*d)/2;return [[e.position[0]-rx,e.position[1],e.position[2]-rz],[e.position[0]+rx,e.position[1]+h,e.position[2]+rz]];}
+function volume(a,b){const d=a[0].map((v,i)=>Math.min(a[1][i],b[1][i])-Math.max(v,b[0][i]));return d.every(v=>v>EPS)?d.reduce((s,v)=>s*v,1):0;}
+function overlap(a,b){return volume(a,b)>0;}
+// Swept AABB on pure translations: open intervals allow tangential contact.
+function swept(a,b,delta){let enter=0,exit=1;for(let i=0;i<3;i++){const v=delta[i],low=b[0][i]-a[1][i]+EPS,high=b[1][i]-a[0][i]-EPS;if(low>=high)return false;if(Math.abs(v)<EPS){if(!(low<0&&0<high))return false;continue;}const t=low/v,u=high/v;enter=Math.max(enter,Math.min(t,u));exit=Math.min(exit,Math.max(t,u));if(enter>=exit)return false;}return enter<exit&&enter<1&&exit>0;}
+function translationBlocked(a,b,delta){const end=a.map(p=>p.map((x,i)=>x+delta[i])),initial=volume(a,b);if(initial>0)return volume(end,b)>initial+EPS;return swept(a,b,delta);}
+function axisArea(poly){let sum=0;for(let i=0;i<poly.length;i++){const a=poly[i],b=poly[(i+1)%poly.length];sum+=a[0]*b[1]-a[1]*b[0];}return sum/2;}
+function coplanarArea(a,b,n){const axis=n.map(Math.abs).indexOf(Math.max(...n.map(Math.abs))),p=a.map(v=>v.filter((_,i)=>i!==axis)),q=b.map(v=>v.filter((_,i)=>i!==axis)),sign=axisArea(q)>=0?1:-1;let poly=p;
+ for(let i=0;i<3&&poly.length;i++){const u=q[i],v=q[(i+1)%3],side=x=>sign*((v[0]-u[0])*(x[1]-u[1])-(v[1]-u[1])*(x[0]-u[0])),out=[];for(let j=0;j<poly.length;j++){const a=poly[j],b=poly[(j+1)%poly.length],sa=side(a),sb=side(b);if(sa>=0)out.push(a);if((sa<0)!==(sb<0)){const t=sa/(sa-sb);out.push(a.map((x,k)=>x+(b[k]-x)*t));}}poly=out;}return Math.abs(axisArea(poly));}
+function within(p,t,n){for(let i=0;i<3;i++)if(dot(cross(sub(t[(i+1)%3],t[i]),sub(p,t[i])),n)<-EPS)return false;return true;}
+function crosses(a,b){let na=cross(sub(a[1],a[0]),sub(a[2],a[0])),nb=cross(sub(b[1],b[0]),sub(b[2],b[0])),la=length(na),lb=length(nb);if(la<1e-12||lb<1e-12)return true;na=na.map(x=>x/la);nb=nb.map(x=>x/lb);const da=a.map(p=>dot(sub(p,b[0]),nb)),db=b.map(p=>dot(sub(p,a[0]),na));if(da.every(x=>x>EPS)||da.every(x=>x<-EPS)||db.every(x=>x>EPS)||db.every(x=>x<-EPS))return false;
+ if(da.every(x=>Math.abs(x)<=EPS)&&db.every(x=>Math.abs(x)<=EPS))return coplanarArea(a,b,na)>1e-10;
+ const edge=(p,d,t,n)=>{for(let i=0;i<3;i++){const j=(i+1)%3;if(d[i]*d[j]>=-EPS*EPS)continue;const k=d[i]/(d[i]-d[j]),v=p[i].map((x,l)=>x+(p[j][l]-x)*k);if(within(v,t,n))return true;}return false;};return edge(a,da,b,nb)||edge(b,db,a,na);
+}
+// Spatial broad phase; shared topology permits adjacent edge/vertex contact.
+function intersections(mesh,vertices=mesh.vertices,limit=1){
+ const records=mesh.faces.map((f,i)=>{const v=f.map(j=>vertices[j]);return {i,f,v,b:boxOf(v)};}).sort((a,b)=>a.b[0][0]-b.b[0][0]),hits=[];let active=[];
+ for(const r of records){active=active.filter(a=>a.b[1][0]>=r.b[0][0]-EPS);for(const a of active){if([1,2].some(i=>a.b[1][i]<r.b[0][i]-EPS||r.b[1][i]<a.b[0][i]-EPS))continue;if(a.f.some(i=>r.f.includes(i)))continue;if(crosses(a.v,r.v)){hits.push([a.i,r.i]);if(hits.length>=limit)return hits;}}active.push(r);}return hits;
+}
+function inspect(mesh,vertices=mesh.vertices){const edges=new Map(),adj=vertices.map(()=>[]);let degenerate=0;for(const f of mesh.faces){const [a,b,c]=f.map(i=>vertices[i]);if(length(cross(sub(b,a),sub(c,a)))<1e-10)degenerate++;for(let i=0;i<3;i++){const a=f[i],b=f[(i+1)%3],key=[Math.min(a,b),Math.max(a,b)].join(':');const e=edges.get(key)||[0,0];e[0]++;e[1]+=a<b?1:-1;edges.set(key,e);adj[a].push(b);adj[b].push(a);}}
+ let components=0,seen=new Set();for(let i=0;i<adj.length;i++){if(seen.has(i)||!adj[i].length)continue;components++;const queue=[i];seen.add(i);for(let k=0;k<queue.length;k++)for(const j of adj[queue[k]])if(!seen.has(j)){seen.add(j);queue.push(j);}}
+ return {components,degenerate,open:[...edges.values()].filter(e=>e[0]===1).length,nonManifold:[...edges.values()].filter(e=>e[0]>2).length,orientation:[...edges.values()].filter(e=>e[0]===2&&e[1]!==0).length,crossing:intersections(mesh,vertices,1)};
+}
+function validSurface(mesh,vertices=mesh.vertices){return intersections(mesh,vertices,1).length===0;}
+function audit(p){const issues=[];const es=p.entities.filter(solid),boxes=es.map(bounds);for(let i=0;i<es.length;i++){const e=es[i];if(e.mesh){const H=typeof module!=='undefined'?require('./rig.js'):root.SGRig,info=inspect(e.mesh,e.rig?H.deform(e.mesh,e.rig,e.size):e.mesh.vertices);if(info.crossing.length||info.degenerate||info.open||info.nonManifold||info.orientation||info.components!==1)issues.push({id:e.id,type:'mesh',...info});}for(let j=0;j<i;j++)if(overlap(boxes[i],boxes[j]))issues.push({id:e.id,other:es[j].id,type:'bounds'});}return issues;}
+const api={solid,bounds,volume,overlap,swept,translationBlocked,crosses,intersections,inspect,validSurface,audit};if(typeof module!=='undefined')module.exports=api;else root.SGSolid=api;
+})(globalThis);
