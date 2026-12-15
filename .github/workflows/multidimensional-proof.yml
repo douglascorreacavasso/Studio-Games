@@ -1,0 +1,95 @@
+name: Multidimensional games and atmosphere proof
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/multidimensional-proof.yml']
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm test
+      - run: pip install playwright pillow
+      - run: python -m playwright install --with-deps chromium
+      - name: Test library, editable copy, and atmosphere in the real browser
+        run: |
+          mkdir -p evidence
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from PIL import Image,ImageChops,ImageStat,ImageDraw
+          from playwright.sync_api import sync_playwright
+          out=Path('evidence')
+          with sync_playwright() as p:
+              b=p.chromium.launch(args=['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+              page=b.new_page(viewport={'width':1440,'height':1000})
+              errors=[]
+              page.on('pageerror',lambda e:errors.append(str(e)))
+              page.goto((Path.cwd()/'oficina.html').as_uri())
+              page.locator('[data-tab="styles"]').click()
+              with page.expect_popup() as popup:page.get_by_role('link',name='Abrir biblioteca de mundos 1D e 2D').click()
+              lib=popup.value
+              lib.on('pageerror',lambda e:errors.append(str(e)))
+              lib.wait_for_load_state()
+              assert lib.locator('#cards button').count()==8
+              for i in ['line','platform','flight','launch','shooter','gears','mystery','maze']:
+                  lib.locator(f'[data-template="{i}"]').click()
+                  lib.wait_for_timeout(150)
+                  lib.locator('#game').screenshot(path=str(out/f'{i}.png'))
+              lib.locator('[data-template="line"]').click()
+              lib.locator('#name').fill('Minha versão da linha')
+              lib.locator('[data-param="speed"]').fill('250')
+              lib.locator('#apply').click()
+              with lib.expect_download() as d:lib.locator('#save').click()
+              q=json.loads(Path(d.value.path()).read_text())
+              assert q['name']=='Minha versão da linha' and q['params']['speed']==250
+              lib.locator('#play').click()
+              lib.keyboard.down('ArrowRight')
+              lib.wait_for_timeout(2400)
+              lib.keyboard.up('ArrowRight')
+              assert 'VITÓRIA' in lib.locator('#status').inner_text()
+              lib.screenshot(path=str(out/'library-win.png'))
+              lib.close()
+              page.locator('[data-tab="env"]').click()
+              page.get_by_role('button',name='Abrir laboratório de atmosfera (nova cena)').click()
+              page.wait_for_timeout(1500)
+              assert page.locator('#mode').inner_text()=='WebGL'
+              def snapshot():
+                  with page.expect_download() as d:page.locator('#save').click()
+                  w=json.loads(Path(d.value.path()).read_text())
+                  return next(l['scene'] for l in w['levels'] if l['id']==w['active'])
+              scene=snapshot()
+              page.get_by_label('Velocidade das partículas',exact=True).fill('0')
+              page.get_by_role('button',name='Aplicar atmosfera',exact=True).click()
+              page.wait_for_timeout(500)
+              page.locator('#view').screenshot(path=str(out/'atmosphere-on.png'))
+              page.get_by_label('Partículas flutuantes (0–400)',exact=True).fill('0')
+              page.get_by_label('Reflexo ambiental (0–1)',exact=True).fill('0')
+              page.get_by_label('Bruma atmosférica (0–1)',exact=True).fill('0')
+              page.get_by_role('button',name='Aplicar atmosfera',exact=True).click()
+              page.wait_for_timeout(500)
+              page.locator('#view').screenshot(path=str(out/'atmosphere-off.png'))
+              assert snapshot()['entities']==scene['entities']
+              assert not errors,errors
+              b.close()
+          a=Image.open(out/'atmosphere-on.png').convert('RGB');b=Image.open(out/'atmosphere-off.png').convert('RGB')
+          diff=sum(ImageStat.Stat(ImageChops.difference(a,b)).mean)/3
+          assert diff>.01,diff
+          (out/'report.json').write_text(json.dumps({'templates':8,'browser_win':'line','exported':q,'atmosphere_pixel_mean_absolute_difference':diff,'geometry_preserved':True},indent=2))
+          sheet=Image.new('RGB',(1000,640),'#132535');draw=ImageDraw.Draw(sheet)
+          for n,i in enumerate(['line','platform','flight','launch','shooter','gears','mystery','maze']):
+              im=Image.open(out/f'{i}.png');im.thumbnail((250,280));x=n%4*250;y=n//4*320;sheet.paste(im,(x,y+24));draw.text((x+8,y+5),i,fill='white')
+          sheet.save(out/'templates.jpg',quality=92)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: multidimensional-evidence
+          path: evidence/
+          if-no-files-found: warn
