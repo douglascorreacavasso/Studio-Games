@@ -1,0 +1,38 @@
+(function(root){'use strict';
+// Procedural material recipes are reproducible offline, not copies of scanned assets.
+// UV coordinates are periodic; normals use OpenGL (+Y) convention, no baked lighting.
+const recipes=Object.freeze({
+ Bricks063:{kind:'brick',color:[132,119,101],seed:63},Bricks099:{kind:'brick',color:[118,107,91],seed:99},
+ Planks011:{kind:'wood',color:[145,102,63],seed:11},PaintedMetal015:{kind:'metal',color:[104,119,124],seed:15},
+ PaintedMetal006:{kind:'metal',color:[77,112,83],seed:6},Fabric001:{kind:'fabric',color:[105,116,130],seed:1},
+ Ground037:{kind:'ground',color:[100,104,69],seed:37},Rock030:{kind:'stone',color:[127,123,114],seed:30}
+});
+const defaults=Object.freeze({stone:'Rock030',wood:'Planks011',metal:'PaintedMetal015',fabric:'Fabric001',ground:'Ground037'});
+const channels=Object.freeze(['albedo','normal','roughness','metallic','ao','height']);
+const clamp=x=>Math.max(0,Math.min(1,x)),byte=x=>Math.round(clamp(x)*255),mix=(a,b,t)=>a+(b-a)*t,smooth=x=>x*x*(3-2*x);
+function hash(x,y,seed){let h=Math.imul(x+1,374761393)^Math.imul(y+1,668265263)^Math.imul(seed+1,1442695041);h=Math.imul(h^(h>>>13),1274126177);return ((h^(h>>>16))>>>0)/4294967295;}
+function noise(u,v,nx,ny,seed){const x=u*nx,y=v*ny,i=Math.floor(x),j=Math.floor(y),a=smooth(x-i),b=smooth(y-j),wrap=(x,n)=>((x%n)+n)%n;return mix(mix(hash(wrap(i,nx),wrap(j,ny),seed),hash(wrap(i+1,nx),wrap(j,ny),seed),a),mix(hash(wrap(i,nx),wrap(j+1,ny),seed),hash(wrap(i+1,nx),wrap(j+1,ny),seed),a),b);}
+function profile(level){if(!Number.isInteger(level)||level<1||level>10)throw Error('Nível de textura inválido');return {level,resolution:level===1?0:level===2?256:level===3?512:1024,channels:level===1?[]:level<4?['albedo']:level===4?['albedo','normal']:channels.slice(0,5),micro:level>=6,blend:level>=7,previewLevel:Math.min(level,7),offline:level>=8};}
+function materialAt(id,u,v,seedOffset=0){const q=recipes[id];if(!q)throw Error('Receita procedural desconhecida: '+id);const seed=q.seed+seedOffset;u=((u%1)+1)%1;v=((v%1)+1)%1;
+ const n=noise(u,v,4,4,seed),m=noise(u,v,16,16,seed+7),f=noise(u,v,64,64,seed+17),grain=noise(u,v,128,128,seed+23);
+ let height=.48+.22*(n-.5)+.16*(m-.5)+.08*(f-.5),rough=.8,metal=0,ao=.88,shade=.8+.32*n+.15*(m-.5)+.08*(grain-.5),color=q.color;
+ if(q.kind==='brick'){const row=Math.floor(v*6),x=(u*4+(row%2)*.5)%1,y=(v*6)%1,dist=Math.min(x,1-x,y,1-y),edge=smooth(clamp((dist-.027)/.085)),block=hash(Math.floor((u*4+(row%2)*.5)%4),row,seed+31);height=mix(.16+.025*f,.58+.13*m+.06*f,edge);shade=.83+.28*block+.12*(m-.5)+.09*(grain-.5);color=q.color.map((c,i)=>mix([77,73,64][i],c*shade,edge));shade=1;ao=mix(.53,.94,edge);rough=mix(.98,.76,edge);}
+ else if(q.kind==='wood'){const x=(u*5)%1,dist=Math.min(x,1-x),edge=smooth(clamp((dist-.016)/.045)),g=noise(u,v,90,5,seed+53),w=.5+.5*Math.sin(2*Math.PI*(u*45+n*.8+m*.15)),board=hash(Math.floor(u*5),0,seed);height=mix(.18,.54+.10*g+.05*w+.035*f,edge);shade=.76+.28*board+.17*g+.06*w;shade*=mix(.42,1,edge);rough=.68+.18*g;ao=mix(.52,.96,edge);}
+ else if(q.kind==='metal'){const rust=smooth(clamp((n*.65+m*.35-.51)*5));color=q.color.map((c,i)=>mix(c,[141,72,37][i],rust));height=.45+.08*(f-.5)+rust*.12*(m+.2);rough=mix(.27,.86,rust);metal=mix(.76,.02,rust);ao=.98-.22*rust;shade=.94+.12*f;}
+ else if(q.kind==='fabric'){const warp=.5+.5*Math.cos(2*Math.PI*u*64),weft=.5+.5*Math.cos(2*Math.PI*v*64),parity=(Math.floor(u*64)+Math.floor(v*64))%2;const weave=parity?Math.max(warp*.7,weft):Math.max(warp,weft*.7);height=.4+.17*weave+.03*(f-.5);shade=.78+.27*weave+.1*(n-.5);rough=.91;ao=.79+.18*weave;}
+ else if(q.kind==='ground'){const moss=smooth(clamp((n*.7+m*.3-.45)*4));color=[mix(116,71,moss),mix(99,109,moss),mix(79,51,moss)];height=.4+.22*m+.1*f+.08*grain;rough=.92;ao=.77+.17*m;}
+ else {height=.42+.26*n+.18*m+.08*f+.035*grain;rough=.73+.2*m;ao=.76+.18*m;}
+ return {color:color.map(c=>Math.round(Math.max(0,Math.min(255,c*shade)))),height:clamp(height),rough:clamp(rough),metal:clamp(metal),ao:clamp(ao)};
+}
+function generate(id,size=512,seedOffset=0,wanted=channels){
+ if(!recipes[id]||![64,128,256,512,1024,2048].includes(size)||!Number.isInteger(seedOffset)||seedOffset<0||seedOffset>1000000||!Array.isArray(wanted)||wanted.some(k=>!channels.includes(k)))throw Error('Parâmetros de textura inválidos');
+ const maps=Object.fromEntries([...new Set(wanted)].map(k=>[k,new Uint8Array(size*size*4)])),height=new Float32Array(size*size);
+ function write(k,i,r,g=r,b=r){const a=maps[k];if(a){a[i]=r;a[i+1]=g;a[i+2]=b;a[i+3]=255;}}
+ for(let y=0;y<size;y++)for(let x=0;x<size;x++){const i=y*size+x,q=materialAt(id,(x+.5)/size,(y+.5)/size,seedOffset);height[i]=q.height;write('albedo',i*4,...q.color);write('roughness',i*4,byte(q.rough));write('metallic',i*4,byte(q.metal));write('ao',i*4,byte(q.ao));write('height',i*4,byte(q.height));}
+ if(maps.normal)for(let y=0;y<size;y++)for(let x=0;x<size;x++){const at=(a,b)=>height[((b+size)%size)*size+(a+size)%size],dx=(at(x+1,y)-at(x-1,y))*size*.055,dy=(at(x,y+1)-at(x,y-1))*size*.055,l=Math.hypot(dx,dy,1);write('normal',(y*size+x)*4,byte(.5-dx/l*.5),byte(.5-dy/l*.5),byte(.5+.5/l));}
+ return {id,seedOffset,size,source:'procedural-v1',maps};
+}
+function source(id,kind,style='realistic'){return id||(style==='realistic'||style==='painted'?defaults[kind]||null:null);}
+function describe(id,level,installed=false){const p=profile(level);return {...p,id,source:level===1?'solid':installed?'imported-session':recipes[id]?'procedural-v1':id?'missing':'none',requiresExternal:level>=8,notes:level>=8?'N8–N10 dependem de produção offline; prévia limitada a N7.':null};}
+const api={recipes,defaults,channels,profile,materialAt,generate,source,describe};if(typeof module!=='undefined')module.exports=api;else root.SGTexture=api;
+})(globalThis);
