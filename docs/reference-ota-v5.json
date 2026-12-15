@@ -1,0 +1,90 @@
+{
+  "scope": "8 sphere thumbnails, same-reference calibrated external renderer, no complete 3D object fidelity approval",
+  "ota": "0f56367d41ae36a7cb36681c673d0aadf382a0b8",
+  "recipes": "9e1c1b342f3e76ea7eda001efccc5c94142947ab",
+  "mapResolution": 1024,
+  "mapsGenerated": 48,
+  "metric": "RGB MAE on common central disk 0–255, not percent fidelity",
+  "rows": [
+    [
+      "wood",
+      19.28,
+      31.37,
+      18.25
+    ],
+    [
+      "brick",
+      20.66,
+      31.53,
+      18.74
+    ],
+    [
+      "concrete",
+      17.19,
+      18.34,
+      13.37
+    ],
+    [
+      "metal",
+      28.4,
+      31.43,
+      26.06
+    ],
+    [
+      "fabric",
+      29.66,
+      42.07,
+      27.88
+    ],
+    [
+      "stone",
+      31.6,
+      35.81,
+      28.82
+    ],
+    [
+      "soil",
+      19.82,
+      22.61,
+      19.97
+    ],
+    [
+      "tile",
+      32.19,
+      49.05,
+      28.79
+    ]
+  ],
+  "meanRGB": [
+    24.85,
+    32.775,
+    22.734
+  ],
+  "meanFixedMaskScore": [
+    28.967,
+    34.986,
+    25.307
+  ],
+  "meanOTABandRelativeError": [
+    0.349,
+    0.197,
+    0.356
+  ],
+  "meanOTAOrientationL1": [
+    0.243,
+    0.253,
+    0.187
+  ],
+  "meanOTAEdgeRelativeError": [
+    0.273,
+    0.18,
+    0.461
+  ],
+  "notes": [
+    "V4 worsened pixel error despite detail improvement. V5 calibrates V4 maps, not a different generator; pixel and fixed-mask errors improve but edge/detail metrics regress relative to V4.",
+    "Do not optimize color alone or certify any of these results.",
+    "Original thumbnails are small and lighting is unknown; no complete reference objects reproduced.",
+    "Candidate comparison uses fixed reference mask; individual OTA profiles use their own segmentation and are not identical pixel domains."
+  ],
+  "approved": 0
+}
