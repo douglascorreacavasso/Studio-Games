@@ -1,0 +1,12 @@
+{
+  "schema": "studio.games.template/1",
+  "template": "flight",
+  "name": "Asas entre torres",
+  "dimension": "2D",
+  "params": {
+    "speed": 145,
+    "gravity": 650,
+    "impulse": 250,
+    "gap": 175
+  }
+}
