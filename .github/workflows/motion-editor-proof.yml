@@ -1,0 +1,90 @@
+name: Visual motion editor proof
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/motion-editor-proof.yml']
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: npm test
+      - run: pip install playwright
+      - run: python -m playwright install --with-deps chromium
+      - name: Verify timeline, isolated preview and joint fitting
+        run: |
+          mkdir -p motion-editor-evidence
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as p:
+              b=p.chromium.launch(args=['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+              page=b.new_page(viewport={'width':1440,'height':1000})
+              errors=[]
+              page.on('pageerror',lambda e:errors.append(str(e)))
+              page.on('dialog',lambda d:d.accept())
+              page.goto((Path.cwd()/'oficina.html').as_uri())
+              def click(n):page.get_by_role('button',name=n,exact=True).click()
+              def snapshot():
+                  with page.expect_download() as d:
+                      page.locator('#save').click()
+                  raw=json.loads(Path(d.value.path()).read_text(encoding='utf-8'))
+                  return next(l['scene'] for l in raw['levels'] if l['id']==raw['active'])
+              page.locator('[data-tab="characters"]').click()
+              click('Abrir laboratório humanoide (nova cena)')
+              assert page.locator('#mode').inner_text()=='WebGL'
+              before=snapshot()
+              page.get_by_label('Movimento da biblioteca',exact=True).select_option('wave')
+              click('Carregar movimento da biblioteca')
+              assert page.locator('.motion-key').count()==5
+              page.get_by_label('Nó selecionado',exact=True).select_option('2')
+              page.wait_for_timeout(400)
+              page.screenshot(path='motion-editor-evidence/01-timeline.png')
+              page.get_by_label('Novo tempo do nó (s)',exact=True).fill('.9')
+              click('Mover nó selecionado')
+              page.get_by_label('Duração total do movimento (s)',exact=True).fill('3.2')
+              click('Redimensionar duração dos nós')
+              assert len(json.loads(page.get_by_label('Nós de pose do movimento (JSON)',exact=True).input_value())['keys'])==5
+              click('▶ Reproduzir movimento na oficina')
+              page.wait_for_timeout(750)
+              click('Pausar prévia de movimento')
+              page.screenshot(path='motion-editor-evidence/02-preview.png')
+              assert snapshot()==before
+              click('Encerrar prévia de movimento')
+              click('Salvar movimento editável')
+              saved=snapshot()
+              assert saved['entities'][0]['rig']['motion']['clip']['duration']==3.2
+              assert saved['entities'][0]['rig']['motion']['clip']['keys'][2]['t']==1.8
+              page.get_by_label('Osso articulado',exact=True).select_option('forearmL')
+              fieldset=page.locator('fieldset').filter(has=page.get_by_text('Centro local da articulação',exact=True))
+              fieldset.get_by_label('X',exact=True).fill('.29')
+              fieldset.get_by_label('Y',exact=True).fill('.57')
+              click('Ajustar articulação e recalcular pesos')
+              fitted=snapshot()
+              assert fitted['entities'][0]['rig']['fit']['joints']['forearmL']==[.29,.57,0]
+              assert fitted['entities'][0]['mesh']==saved['entities'][0]['mesh']
+              page.screenshot(path='motion-editor-evidence/03-joint.png')
+              click('Desfazer')
+              assert snapshot()==saved
+              click('Refazer')
+              assert snapshot()==fitted
+              assert not errors,errors
+              Path('motion-editor-evidence/edited-body.json').write_text(json.dumps(fitted,indent=2))
+              b.close()
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: motion-editor-evidence
+          path: motion-editor-evidence/
+          if-no-files-found: warn
