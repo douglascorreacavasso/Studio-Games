@@ -5,7 +5,11 @@ const recipes=Object.freeze({
  Bricks063:{kind:'brick',color:[132,119,101],seed:63},Bricks099:{kind:'brick',color:[118,107,91],seed:99},
  Planks011:{kind:'wood',color:[145,102,63],seed:11},PaintedMetal015:{kind:'metal',color:[104,119,124],seed:15},
  PaintedMetal006:{kind:'metal',color:[77,112,83],seed:6},Fabric001:{kind:'fabric',color:[105,116,130],seed:1},
- Ground037:{kind:'ground',color:[100,104,69],seed:37},Rock030:{kind:'stone',color:[127,123,114],seed:30}
+ Ground037:{kind:'ground',color:[100,104,69],seed:37},Rock030:{kind:'stone',color:[127,123,114],seed:30},
+ StudioWeatheredWood:{kind:'oldwood',color:[128,91,55],seed:201},StudioRedBrick:{kind:'brick',color:[151,76,46],seed:202},
+ StudioConcrete:{kind:'concrete',color:[139,137,128],seed:203},StudioDiamondPlate:{kind:'diamond',color:[128,132,135],seed:204},
+ StudioNeutralFabric:{kind:'fabric',color:[132,128,116],seed:205},StudioCobblestone:{kind:'cobble',color:[133,125,100],seed:206},
+ StudioGravel:{kind:'gravel',color:[111,82,55],seed:207},StudioCeramicTile:{kind:'tile',color:[113,144,157],seed:208}
 });
 const defaults=Object.freeze({stone:'Rock030',wood:'Planks011',metal:'PaintedMetal015',fabric:'Fabric001',ground:'Ground037'});
 const channels=Object.freeze(['albedo','normal','roughness','metallic','ao','height']);
@@ -21,6 +25,12 @@ function materialAt(id,u,v,seedOffset=0,pre=null){const q=Object.hasOwn(recipes,
  else if(q.kind==='metal'){const rust=smooth(clamp((n*.65+m*.35-.51)*5));color=q.color.map((c,i)=>mix(c,[141,72,37][i],rust));height=.45+.08*(f-.5)+rust*.12*(m+.2);rough=mix(.27,.86,rust);metal=mix(.76,.02,rust);ao=.98-.22*rust;shade=.94+.12*f;}
  else if(q.kind==='fabric'){const warp=.5+.5*Math.cos(2*Math.PI*u*64),weft=.5+.5*Math.cos(2*Math.PI*v*64),parity=(Math.floor(u*64)+Math.floor(v*64))%2;const weave=parity?Math.max(warp*.7,weft):Math.max(warp,weft*.7);height=.4+.17*weave+.03*(f-.5);shade=.78+.27*weave+.1*(n-.5);rough=.91;ao=.79+.18*weave;}
  else if(q.kind==='ground'){const moss=smooth(clamp((n*.7+m*.3-.45)*4));color=[mix(116,71,moss),mix(99,109,moss),mix(79,51,moss)];height=.4+.22*m+.1*f+.08*grain;rough=.92;ao=.77+.17*m;}
+ else if(q.kind==='oldwood'){const t=(v*6)%1,dist=Math.min(t,1-t),edge=smooth(clamp((dist-.012)/.035)),g=.5+.5*Math.sin(2*Math.PI*(v*51+.85*n+.2*m)),board=.85+.23*hash(0,Math.floor(v*6),seed);height=mix(.12,.55+.10*g+.09*m+.07*f,edge);shade=board*(.70+.24*g+.18*m+.13*grain)*mix(.48,1,edge);rough=.73+.18*m;ao=mix(.52,.95,edge);}
+ else if(q.kind==='concrete'){const t=(v*3)%1,edge=smooth(clamp((Math.min(t,1-t)-.008)/.025));height=mix(.25,.52+.08*m+.10*f+.06*grain,edge);shade=(.79+.24*n+.17*f+.13*grain)*mix(.68,1,edge);rough=.88+.10*f;ao=mix(.67,.95,edge);}
+ else if(q.kind==='diamond'){const x=u*8,y=v*8,i=Math.floor(x),j=Math.floor(y),a=x-i-.5,b=y-j-.5,sign=(i+j)%2===0?1:-1,along=(a+sign*b)/Math.SQRT2,across=(b-sign*a)/Math.SQRT2,shape=smooth(clamp((.34-Math.abs(along))/.06))*smooth(clamp((.085-Math.abs(across))/.035));height=.36+.22*shape+.07*f+.03*grain;shade=.85+.18*m+.19*shape+.06*grain;metal=.94;rough=.28+.28*m;ao=.92+.06*shape;}
+ else if(q.kind==='cobble'){const row=Math.floor(v*6),x=(u*5+(row%2)*.5)%1,y=(v*6)%1,a=Math.abs(x-.5),b=Math.abs(y-.5),d=Math.pow(a/.48,4)+Math.pow(b/.45,4),edge=smooth(clamp((1.02-d+.15*(m-.5))/.38)),block=hash(Math.floor((u*5+(row%2)*.5)%5),row,seed);height=mix(.13,.55+.17*(1-clamp(d))+.12*f,edge);color=q.color.map((c,i)=>mix([56,51,41][i],c*(.70+.35*block+.19*m+.13*f),edge));shade=1;rough=.85+.12*m;ao=mix(.45,.96,edge);}
+ else if(q.kind==='gravel'){const x=u*24,y=v*24,i=Math.floor(x),j=Math.floor(y),a=x-i-.5-.18*(hash(i,j,seed)-.5),b=y-j-.5-.18*(hash(i,j,seed+5)-.5),r=.20+.22*hash(i,j,seed+11),pebble=smooth(clamp((r-Math.hypot(a,b))/.12));height=.29+.14*m+.30*pebble+.10*f+.06*grain;shade=.70+.24*n+.16*f+.45*pebble+.12*grain;rough=.86+.12*f;ao=.76+.20*pebble;}
+ else if(q.kind==='tile'){const x=u*5,y=v*5,i=Math.floor(x),j=Math.floor(y),a=x-i,b=y-j,edge=smooth(clamp((Math.min(a,1-a,b,1-b)-.018)/.035)),variant=hash(i,j,seed);height=mix(.16,.57+.035*f,edge);color=q.color.map((c,k)=>mix([48,47,42][k],mix(c,[174,171,155][k],variant),edge));shade=.91+.12*m+.05*grain;rough=mix(.91,.32+.12*m,edge);ao=mix(.48,.98,edge);}
  else {height=.42+.26*n+.18*m+.08*f+.035*grain;rough=.73+.2*m;ao=.76+.18*m;}
  return {color:color.map(c=>Math.round(Math.max(0,Math.min(255,c*shade)))),height:clamp(height),rough:clamp(rough),metal:clamp(metal),ao:clamp(ao)};
 }

@@ -50,7 +50,7 @@ def image_map(asset,channel,path):
         img.colorspace_settings.name='sRGB' if channel=='albedo' else 'Non-Color'
         img.pack();texture_cache[key]=img
     return texture_cache[key]
-PROCEDURAL_IDS={'Bricks063','Bricks099','Planks011','PaintedMetal015','PaintedMetal006','Fabric001','Ground037','Rock030'}
+PROCEDURAL_IDS={'Bricks063','Bricks099','Planks011','PaintedMetal015','PaintedMetal006','Fabric001','Ground037','Rock030','StudioWeatheredWood','StudioRedBrick','StudioConcrete','StudioDiamondPlate','StudioNeutralFabric','StudioCobblestone','StudioGravel','StudioCeramicTile'}
 DEFAULT_ASSETS={'stone':'Rock030','wood':'Planks011','metal':'PaintedMetal015','fabric':'Fabric001','ground':'Ground037'}
 pack_cache={}
 def resolve_pack(asset,seed=None):

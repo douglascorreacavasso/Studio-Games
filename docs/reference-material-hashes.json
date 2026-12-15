@@ -1,0 +1,178 @@
+[
+  {
+    "id": "Bricks063",
+    "hashes": {
+      "albedo": "1a287c29",
+      "normal": "6fbc6a9a",
+      "roughness": "7ade5745",
+      "metallic": "5b849dc5",
+      "ao": "9b3b46c5",
+      "height": "aef51137"
+    }
+  },
+  {
+    "id": "Bricks099",
+    "hashes": {
+      "albedo": "83f408d8",
+      "normal": "7c96f180",
+      "roughness": "7ade5745",
+      "metallic": "5b849dc5",
+      "ao": "9b3b46c5",
+      "height": "4177c36d"
+    }
+  },
+  {
+    "id": "Planks011",
+    "hashes": {
+      "albedo": "7bb51f0e",
+      "normal": "2989817b",
+      "roughness": "a0d389fa",
+      "metallic": "5b849dc5",
+      "ao": "3fdc6dc5",
+      "height": "35163b87"
+    }
+  },
+  {
+    "id": "PaintedMetal015",
+    "hashes": {
+      "albedo": "6938303e",
+      "normal": "6d26cc55",
+      "roughness": "4ce0ab59",
+      "metallic": "5ea4617b",
+      "ao": "506eaae7",
+      "height": "a5e4b8fe"
+    }
+  },
+  {
+    "id": "PaintedMetal006",
+    "hashes": {
+      "albedo": "fce236d2",
+      "normal": "dc3e9b63",
+      "roughness": "4cbaf8c4",
+      "metallic": "8fc77662",
+      "ao": "4dbe84f2",
+      "height": "b9553a67"
+    }
+  },
+  {
+    "id": "Fabric001",
+    "hashes": {
+      "albedo": "315ca6b8",
+      "normal": "2886df87",
+      "roughness": "37b49dc5",
+      "metallic": "5b849dc5",
+      "ao": "28ff9dc5",
+      "height": "2fab9605"
+    }
+  },
+  {
+    "id": "Ground037",
+    "hashes": {
+      "albedo": "bf9326e7",
+      "normal": "a16e6e4a",
+      "roughness": "afbc9dc5",
+      "metallic": "5b849dc5",
+      "ao": "f5cd1322",
+      "height": "01eca13f"
+    }
+  },
+  {
+    "id": "Rock030",
+    "hashes": {
+      "albedo": "a7b4d9fb",
+      "normal": "69b72fdf",
+      "roughness": "7e8b0953",
+      "metallic": "5b849dc5",
+      "ao": "893cbe4d",
+      "height": "ebf2e4a3"
+    }
+  },
+  {
+    "id": "StudioWeatheredWood",
+    "hashes": {
+      "albedo": "080fe1b6",
+      "normal": "ae0ecc5e",
+      "roughness": "646c9a30",
+      "metallic": "5b849dc5",
+      "ao": "2ca58dc5",
+      "height": "b882a675"
+    }
+  },
+  {
+    "id": "StudioRedBrick",
+    "hashes": {
+      "albedo": "844cd8da",
+      "normal": "b85911bd",
+      "roughness": "7ade5745",
+      "metallic": "5b849dc5",
+      "ao": "9b3b46c5",
+      "height": "4afb26a5"
+    }
+  },
+  {
+    "id": "StudioConcrete",
+    "hashes": {
+      "albedo": "82e82993",
+      "normal": "de0f4d6a",
+      "roughness": "7cf7f07f",
+      "metallic": "5b849dc5",
+      "ao": "1b2865c5",
+      "height": "721423c2"
+    }
+  },
+  {
+    "id": "StudioDiamondPlate",
+    "hashes": {
+      "albedo": "127b966c",
+      "normal": "fa1ce564",
+      "roughness": "a8e7c291",
+      "metallic": "87849dc5",
+      "ao": "702bf3c5",
+      "height": "ec613c06"
+    }
+  },
+  {
+    "id": "StudioNeutralFabric",
+    "hashes": {
+      "albedo": "bab9c2cd",
+      "normal": "ebc4907e",
+      "roughness": "37b49dc5",
+      "metallic": "5b849dc5",
+      "ao": "28ff9dc5",
+      "height": "0f01b3cf"
+    }
+  },
+  {
+    "id": "StudioCobblestone",
+    "hashes": {
+      "albedo": "f4857504",
+      "normal": "0aaea3ee",
+      "roughness": "c74c2e46",
+      "metallic": "5b849dc5",
+      "ao": "0bcce5ae",
+      "height": "e104d640"
+    }
+  },
+  {
+    "id": "StudioGravel",
+    "hashes": {
+      "albedo": "f4fdf9c6",
+      "normal": "39c24bd5",
+      "roughness": "bfdd7197",
+      "metallic": "5b849dc5",
+      "ao": "ff1bb8c3",
+      "height": "13105286"
+    }
+  },
+  {
+    "id": "StudioCeramicTile",
+    "hashes": {
+      "albedo": "fe231a17",
+      "normal": "4842171c",
+      "roughness": "191c829e",
+      "metallic": "5b849dc5",
+      "ao": "d2397955",
+      "height": "57243cb9"
+    }
+  }
+]

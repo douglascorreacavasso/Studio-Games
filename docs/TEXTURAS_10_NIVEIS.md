@@ -46,3 +46,6 @@ O exportador salva seis PNGs e material.json com origem, seed, resolução, norm
 - UV planar por face é aproximação; tangentes ortogonais corrigidas, porém UVs autorais, triplanar suave, UDIM, pintura de máscaras, POM, streaming, HDRI/IBL e bake high→low ainda pendentes.
 - Mapas de arquivo externo importados são de sessão; a receita e seed são persistentes. Não confundir arquivo de projeto com empacotamento de mapas externos.
 - A prova visual deve comparar o mesmo cenário/câmera, normal desligado vs ligado, microdetalhe desligado vs ligado, todos os níveis e mapas reais exportados. Não declarar o Blender homologado apenas por alteração de código.
+
+## Benchmark de mimetismo — receitas estruturais adicionais
+As referências visuais enviadas mostram oito esferas (madeira, tijolo, concreto, chapa metálica, tecido, pedra, solo, cerâmica) e objetos completos. A receita inicial não distinguia concreto, chapa em relevo, seixos, cerâmica e outros acabamentos. Acrescentadas oito receitas Studio* com seis mapas, periodicidade, escolha no catálogo e bridge Blender; as oito anteriores permanecem inalteradas. Esta etapa não é reprodução de geometria ou fotogrametria, e não certifica fidelidade de 100%. Referências não são incorporadas às texturas. A validação de normal/periodicidade foi executada diretamente no módulo; CI completo e inspeção visual seguem separados.
