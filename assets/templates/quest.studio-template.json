@@ -1,0 +1,10 @@
+{
+  "schema": "studio.games.template/1",
+  "template": "quest",
+  "name": "O selo do guardião",
+  "dimension": "2D",
+  "params": {
+    "speed": 185,
+    "time": 60
+  }
+}
