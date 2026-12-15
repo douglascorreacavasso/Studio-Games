@@ -1,13 +1,20 @@
 (function(root){'use strict';const C=typeof module!=='undefined'?require('./project.js'):root.SGCore,copy=C.clone,clamp=C.clamp,H=typeof module!=='undefined'?require('./rig.js'):root.SGRig,N=typeof module!=='undefined'?require('./navigation.js'):root.SGNav,S=typeof module!=='undefined'?require('./solidity.js'):root.SGSolid;
 function terrain(p,x,z){if(p.environment.biome!=='valley')return 0;let r=Math.max(0,(Math.max(Math.abs(x),Math.abs(z))-p.area*.27)/Math.max(1,p.area*.23));return r*r*(2.4+1.5*Math.sin(x*.21+z*.15)**2)}
-const poseBounds=new WeakMap();
-function bounds(e){if(poseBounds.has(e)){const [lo,hi]=poseBounds.get(e),a=e.rotationY*Math.PI/180,c=Math.cos(a),s=Math.sin(a),corners=[];for(const x of [lo[0],hi[0]])for(const z of [lo[2],hi[2]])corners.push([c*x+s*z,-s*x+c*z]);return [[e.position[0]+Math.min(...corners.map(v=>v[0])),e.position[1]+lo[1],e.position[2]+Math.min(...corners.map(v=>v[1]))],[e.position[0]+Math.max(...corners.map(v=>v[0])),e.position[1]+hi[1],e.position[2]+Math.max(...corners.map(v=>v[1]))]];}let a=e.rotationY*Math.PI/180,c=Math.abs(Math.cos(a)),s=Math.abs(Math.sin(a)),[x,y,z]=e.position,[w,h,d]=e.size,rx=(w*c+d*s)/2,rz=(w*s+d*c)/2;return [[x-rx,y,z-rz],[x+rx,y+h,z+rz]]}
+const boundsCache=new WeakMap();
+// The exact same bounding contract as the editor. Cache by immutable geometry
+// and pose references plus numeric transform values; runtime replaces poses.
+function bounds(e){
+ if(!e.mesh)return S.bounds(e);
+ const key=[...e.position,...e.size,e.rotationY],old=boundsCache.get(e);
+ if(old&&old.mesh===e.mesh&&old.rig===e.rig&&old.pose===e.rig?.pose&&old.key.every((v,i)=>v===key[i]))return old.box;
+ const box=S.bounds(e);boundsCache.set(e,{mesh:e.mesh,rig:e.rig,pose:e.rig?.pose,key,box});return box;
+}
 function overlap(a,b){return [0,1,2].every(i=>a[0][i]<b[1][i]-1e-7&&a[1][i]>b[0][i]+1e-7)}
 function clipAt(c,t){let total=c.duration+c.pause,t0=((t%total)+total)%total,k=c.keys;let time=Math.min(t0,c.duration),i=1;while(i<k.length-1&&k[i].t<time)i++;let a=k[i-1],b=k[i],f=(time-a.t)/(b.t-a.t);return {position:a.position.map((v,j)=>v+(b.position[j]-v)*f),rotationY:a.rotationY+(b.rotationY-a.rotationY)*f,waiting:t0>=c.duration}}
-function create(p){C.validate(p);const scene=copy(p);for(const e of scene.entities){if(e.mesh&&S.solid(e)&&!S.closedSolid(e.mesh).valid)throw Error((e.rig?'Corpo inválido':'Malha sólida inválida')+' antes da simulação: '+e.name+' — audite e repare a topologia');if(!e.rig)continue;const v=H.deform(e.mesh,e.rig,e.size);if(!S.closedSolid(e.mesh,v).valid||v.some(q=>q[1]<-1e-7))throw Error('Corpo inválido antes da simulação: '+e.name+' — audite e reconstrua ou corrija a malha/pose');poseBounds.set(e,[[0,1,2].map(i=>Math.min(...v.map(q=>q[i]))),[0,1,2].map(i=>Math.max(...v.map(q=>q[i])))]);}return {p:scene,original:copy(p.entities),t:0,acc:0,events:[],motionEvents:[],vel:Object.fromEntries(p.entities.map(e=>[e.id,[0,0,0]])),actors:Object.fromEntries(p.actors.map(a=>[a.id,{state:a.initial,age:0,way:0,task:0,taskAge:0,inventory:[],path:null,replan:0,motionTime:0,motionName:'',health:100}]))}}
+function create(p){C.validate(p);const scene=copy(p);for(const e of scene.entities){if(e.mesh&&S.solid(e)&&!S.closedSolid(e.mesh).valid)throw Error((e.rig?'Corpo inválido':'Malha sólida inválida')+' antes da simulação: '+e.name+' — audite e repare a topologia');if(!e.rig)continue;const v=H.deform(e.mesh,e.rig,e.size);if(!S.closedSolid(e.mesh,v).valid||v.some(q=>q[1]<-1e-7))throw Error('Corpo inválido antes da simulação: '+e.name+' — audite e reconstrua ou corrija a malha/pose');}return {p:scene,original:copy(p.entities),t:0,acc:0,events:[],motionEvents:[],vel:Object.fromEntries(p.entities.map(e=>[e.id,[0,0,0]])),actors:Object.fromEntries(p.actors.map(a=>[a.id,{state:a.initial,age:0,way:0,task:0,taskAge:0,inventory:[],path:null,replan:0,motionTime:0,motionName:'',health:100}]))}}
 const dist=(a,b)=>Math.hypot(a[0]-b[0],a[2]-b[2]);
-function blockedMotion(s,e,q,exclude=new Set(),pivot={}){if(!S.solid(e))return false;if(poseBounds.has(e))poseBounds.set(q,poseBounds.get(e));const a=bounds(e);return s.p.entities.some(o=>o!==e&&!exclude.has(o.id)&&S.solid(o)&&S.angularSweep(e,o,q,o,{...pivot,boxA:a,boxB:bounds(o)}));}
-function move(s,e,target,speed,dt){let d=dist(e.position,target);if(d<1e-6)return;let k=Math.min(1,speed*dt/d),next=e.position.map((v,i)=>i===1?v:v+(target[i]-v)*k);next[1]=terrain(s.p,next[0],next[2]);const lim=s.p.area/2;next[0]=clamp(next[0],-lim+e.size[0]/2,lim-e.size[0]/2);next[2]=clamp(next[2],-lim+e.size[2]/2,lim-e.size[2]/2);const heading=Math.atan2(next[0]-e.position[0],next[2]-e.position[2])*180/Math.PI,turn=((heading-e.rotationY+180)%360+360)%360-180;let q={...e,position:next,rotationY:e.rotationY+turn};if(poseBounds.has(e))poseBounds.set(q,poseBounds.get(e));if(!blockedMotion(s,e,q)){e.rotationY=q.rotationY;e.position=next}}
+function blockedMotion(s,e,q,exclude=new Set(),pivot={}){if(!S.solid(e))return false;const a=bounds(e);return s.p.entities.some(o=>o!==e&&!exclude.has(o.id)&&S.solid(o)&&S.angularSweep(e,o,q,o,{...pivot,boxA:a,boxB:bounds(o)}));}
+function move(s,e,target,speed,dt){let d=dist(e.position,target);if(d<1e-6)return;let k=Math.min(1,speed*dt/d),next=e.position.map((v,i)=>i===1?v:v+(target[i]-v)*k);next[1]=terrain(s.p,next[0],next[2]);const lim=s.p.area/2;next[0]=clamp(next[0],-lim+e.size[0]/2,lim-e.size[0]/2);next[2]=clamp(next[2],-lim+e.size[2]/2,lim-e.size[2]/2);const heading=Math.atan2(next[0]-e.position[0],next[2]-e.position[2])*180/Math.PI,turn=((heading-e.rotationY+180)%360+360)%360-180;let q={...e,position:next,rotationY:e.rotationY+turn};if(!blockedMotion(s,e,q)){e.rotationY=q.rotationY;e.position=next}}
 // Check each displayed sample, reuse the result for repeated animation cycles.
 const poseCache=new WeakMap();
 function applySafePose(s,e,clip,time){
@@ -15,9 +22,9 @@ function applySafePose(s,e,clip,time){
  let cache=poseCache.get(e);if(!cache){cache=new Map();poseCache.set(e,cache);}let sample=cache.get(key);
  if(!sample){const pose=H.sample(clip,sampleTime),v=H.deform(e.mesh,e.rig,e.size,pose),box=[[0,1,2].map(i=>Math.min(...v.map(q=>q[i]))),[0,1,2].map(i=>Math.max(...v.map(q=>q[i])))];sample={pose,box,safe:box[0][1]>=-1e-7&&S.validSurface(e.mesh,v)};if(cache.size>=2048)cache.clear();cache.set(key,sample);}
  if(!sample.safe)return false;
- const q={...e};poseBounds.set(q,sample.box);
+ const q={...e,rig:{...e.rig,pose:sample.pose}};
  if(S.solid(e)&&s.p.entities.some(o=>o!==e&&S.solid(o)&&S.volume(bounds(q),bounds(o))>S.volume(bounds(e),bounds(o))+1e-8))return false;
- e.rig.pose=sample.pose;poseBounds.set(e,sample.box);return true;
+ e.rig.pose=sample.pose;return true;
 }
 function animate(s,e,m,dt,moving,action){if(!e.rig)return;const settings=e.rig.motion;if(!settings&&!action)return;const name=action||(settings.mode==='auto'?(moving?(settings.gait||'walk'):'idle'):'custom');if(m.motionName!==name){m.motionTime=0;m.motionName=name;}const previous=m.motionTime;m.motionTime+=dt*(settings?.speed??1);const clip=name==='custom'?settings.clip:H.library[name];const accepted=applySafePose(s,e,clip,m.motionTime);const emitted=accepted?H.crossedEvents(clip,previous,m.motionTime):[];for(const event of emitted){s.motionEvents.push({t:s.t,id:e.id,motion:name,event:event.name});if(s.motionEvents.length>200)s.motionEvents.shift();}return emitted;}
 function navigateTask(s,a,e,m,target,radius,dt,accept){
