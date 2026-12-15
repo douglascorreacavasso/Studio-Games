@@ -1,0 +1,65 @@
+{
+  "scope": "Eight sphere reference crops; reference-conditioned synthesis reuses observed pixels; no independent holdout and no complete asset approval",
+  "ocrota": "cc1b1df644f920bbd65087bd756e2a55a21f82f4",
+  "mrc": "fa6adf5b8fd1372c6167cfffbcfefdc14d2d0a31",
+  "maps": 48,
+  "resolution": 1024,
+  "rows": [
+    [
+      "wood",
+      18.25,
+      10.33,
+      4.02
+    ],
+    [
+      "brick",
+      18.74,
+      10.89,
+      6.91
+    ],
+    [
+      "concrete",
+      13.37,
+      17.17,
+      4.47
+    ],
+    [
+      "metal",
+      26.06,
+      13.59,
+      6.15
+    ],
+    [
+      "fabric",
+      27.88,
+      25.26,
+      12.07
+    ],
+    [
+      "stone",
+      28.82,
+      13.45,
+      7.6
+    ],
+    [
+      "soil",
+      19.97,
+      13.27,
+      5.79
+    ],
+    [
+      "tile",
+      28.79,
+      11.83,
+      4
+    ]
+  ],
+  "metric": "RGB MAE, 0–255 on central disk; not comparable as proof of procedural-only quality because the new pipeline reuses source samples",
+  "status": "not approved",
+  "limitations": [
+    "Sphere prior, not measured depth",
+    "Mirror repetition and pole artifacts remain",
+    "PBR estimated, highlights may remain baked",
+    "Offline engine; not integrated into WebGL or installer"
+  ]
+}
