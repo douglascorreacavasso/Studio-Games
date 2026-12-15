@@ -1,0 +1,75 @@
+name: Foundation audit and replay proof
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/foundation-proof.yml']
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: npm test
+      - run: mkdir -p foundation-evidence && node scripts/benchmark-foundation.cjs 5 > foundation-evidence/benchmark.json
+      - run: pip install playwright
+      - run: python -m playwright install --with-deps chromium
+      - name: Verify import integrity audit and blocked animation event in real editor
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as p:
+              b=p.chromium.launch(args=['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+              page=b.new_page(viewport={'width':1440,'height':1000})
+              errors=[]
+              page.on('pageerror',lambda e:errors.append(str(e)))
+              page.goto((Path.cwd()/'oficina.html').as_uri())
+              def click(n):page.get_by_role('button',name=n,exact=True).click()
+              def load(data):
+                  page.locator('#file').set_input_files({'name':'foundation.json','mimeType':'application/json','buffer':json.dumps(data).encode()})
+              def snapshot():
+                  with page.expect_download() as d:
+                      page.locator('#save').click()
+                  return json.loads(Path(d.value.path()).read_text(encoding='utf-8'))
+              w=page.evaluate("""() => {const p=SGCore.blank('Nível íntegro'),q=SGCore.blank('Nível legado'),m=SGMesh.box();q.entities=[SGCore.entity('open',{mesh:{...m,faces:m.faces.slice(1)}})];return SGWorkspace.add(SGWorkspace.create(p),'legacy',q);}""")
+              load(w)
+              page.get_by_text('Importação concluída.',exact=False).wait_for()
+              assert '1 alertas de integridade em 2 níveis' in page.locator('#log').inner_text()
+              page.locator('[data-tab="workspace"]').click()
+              click('Auditar todos os níveis do projeto')
+              assert 'Nível legado · 1 alerta(s)' in page.locator('#controls').inner_text()
+              page.screenshot(path='foundation-evidence/01-global-audit.png')
+              with page.expect_download() as d:
+                  click('Exportar relatório de integridade JSON')
+              report=json.loads(Path(d.value.path()).read_text(encoding='utf-8'))
+              assert report['total']==1 and report['levels'][1]['issues'][0]['id']=='open'
+              Path('foundation-evidence/workspace-audit.json').write_text(json.dumps(report,indent=2))
+              assert snapshot()==w
+              q=page.evaluate("""() => {const p=SGCore.blank('Ação inválida entre amostras'),body=SGRig.body();SGQuality.apply(p,4);body.rig.motion={mode:'clip',speed:1,clip:{duration:.1,loop:false,keys:[{t:0,pose:{}},{t:.02,pose:{upperArmL:[0,0,-90]}},{t:.04,pose:{}},{t:.1,pose:{}}],events:[{t:.02,name:'interact'}]}};p.entities=[SGCore.entity('npc',{role:'npc',body:'kinematic',size:[1.48,1.8,.65],...body})];p.actors=[{id:'npc',kind:'npc',speed:1,initial:'idle',home:[0,0,0],route:[[0,0,0]],rules:[],tasks:[{kind:'play',motion:'custom',seconds:.1}]}];return p;}""")
+              load(q)
+              page.locator('[data-tab="npc"]').click()
+              before=snapshot()
+              page.locator('#play').click()
+              page.get_by_text('falha: ACTION_POSE_REJECTED',exact=False).wait_for(timeout=60000)
+              assert 'ACTION_POSE_REJECTED' in page.locator('#log').inner_text()
+              page.screenshot(path='foundation-evidence/02-rejected-action.png')
+              page.locator('#play').click()
+              assert snapshot()==before
+              assert not errors,errors
+              b.close()
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: foundation-evidence
+          path: foundation-evidence/
+          if-no-files-found: warn
