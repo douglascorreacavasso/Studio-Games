@@ -64,8 +64,8 @@ function body(){
  else{const [a,b]=inside,[c,d]=outside,A=edge(a,c),B=edge(a,d),C=edge(b,c),D=edge(b,d);face(A,B,D,out);face(A,D,C,out);}
  }}
  if(vertices.length>4096||faces.length>8192)throw Error('Limite do corpo unificado');
- // Local influences from the generating volumes, with blends near the ends of each segment.
- const weights=vertices.map(v=>{const p=metric(v);const ranked=prepared.map(q=>{const t=Math.max(0,Math.min(1,dot(sub(p,q.a),q.d)/(dot(q.d,q.d)||1))),d=Math.hypot(...sub(p,add(q.a,scale(q.d,t))))/(q.r+(q.s-q.r)*t);return {q,t,d};}).sort((a,b)=>a.d-b.d);const {q,t}=ranked[0];if(q.i===q.j||t<.22)return [[q.i,1]];if(t>.78)return [[q.j,1]];const w=(t-.22)/.56;return [[q.i,1-w],[q.j,w]];});
+ // Smooth Gaussian distance weights avoid hard seams at joint transitions.
+ const weights=vertices.map(v=>{const scores=bones.map(([name,parent,p],i)=>{const child=bones.find(b=>b[1]===i),d=sub(child?child[2]:p,p),t=Math.max(0,Math.min(1,dot(sub(v,p),d)/(dot(d,d)||1)));return [i,Math.hypot(...sub(v,add(p,scale(d,t))))];}).sort((a,b)=>a[1]-b[1]).slice(0,4),min=scores[0][1]**2,raw=scores.map(([i,d])=>[i,Math.exp(-(d*d-min)/(.065**2))]),sum=raw.reduce((s,x)=>s+x[1],0);return raw.map(([i,w])=>[i,w/sum]);});
  return {mesh:{vertices,faces},rig:{type:'humanoid-v1',pose:{},weights,solidSkin:true}};
 }
 function valid(mesh,rig){return !!(mesh&&rig&&rig.type==='humanoid-v1'&&(rig.fit===undefined||validFit(rig.fit))&&(rig.motion===undefined||validMotion(rig.motion))&&rig.pose&&typeof rig.pose==='object'&&!Array.isArray(rig.pose)&&Object.entries(rig.pose).every(([k,v])=>bones.some(b=>b[0]===k)&&Array.isArray(v)&&v.length===3&&v.every(x=>Number.isFinite(x)&&Math.abs(x)<=180))&&Array.isArray(rig.weights)&&rig.weights.length===mesh.vertices.length&&rig.weights.every(w=>Array.isArray(w)&&w.length>=1&&w.length<=4&&new Set(w.map(x=>Array.isArray(x)?x[0]:null)).size===w.length&&w.every(x=>Array.isArray(x)&&x.length===2&&Number.isInteger(x[0])&&x[0]>=0&&x[0]<bones.length&&Number.isFinite(x[1])&&x[1]>=0&&x[1]<=1)&&Math.abs(w.reduce((s,x)=>s+x[1],0)-1)<1e-6));}
@@ -144,5 +144,5 @@ function paintWeights(mesh,rig,size,index,bone,radius,strength,target){
  const total=rest.reduce((s,v)=>s+v[1],0);const weights=value>=1-1e-8?[[bone,1]]:rest.map(([b,w])=>[b,w/total*(1-value)]);if(value>1e-8&&value<1-1e-8)weights.push([bone,value]);const sum=weights.reduce((s,v)=>s+v[1],0);next.weights[i]=weights.map(([b,w])=>[b,w/sum]);count++;
  }return {rig:next,count};
 }
-const api={bones,body,valid,transforms,deform,preset,library,clip,sample,crossedEvents,validClip,validMotion,validFit,bind,importOBJ,jointCoord,adjustJoint,setWeight,setKey,removeKey,moveKey,resizeClip,limbs,solveIK,paintWeights};if(typeof module!=='undefined')module.exports=api;else root.SGRig=api;
+const api={bones,body,legacyBody,valid,transforms,deform,preset,library,clip,sample,crossedEvents,validClip,validMotion,validFit,bind,importOBJ,jointCoord,adjustJoint,setWeight,setKey,removeKey,moveKey,resizeClip,limbs,solveIK,paintWeights};if(typeof module!=='undefined')module.exports=api;else root.SGRig=api;
 })(globalThis);
