@@ -183,20 +183,23 @@ function repairSolid(mesh){
 function audit(p){const issues=[];const es=p.entities.filter(solid),boxes=es.map(bounds);for(let i=0;i<es.length;i++){const e=es[i];if(e.mesh){const H=typeof module!=='undefined'?require('./rig.js'):root.SGRig,info=closedSolid(e.mesh,e.rig?H.deform(e.mesh,e.rig,e.size):e.mesh.vertices);if(!info.valid||e.rig&&info.components!==1)issues.push({id:e.id,type:'mesh',...info});}for(let j=0;j<i;j++)if(pairVolume(e,es[j],boxes[i],boxes[j])>0)issues.push({id:e.id,other:es[j].id,type:'bounds'});}return issues;}
 // Check edits atomically; legacy intersections are reported, not silently destroyed.
 const geom=e=>JSON.stringify([e.position,e.size,e.rotationY,e.shape,e.mesh,e.rig?.pose,e.rig?.weights,e.rig?.fit,e.collision,e.role]);
+class SolidEditError extends Error {
+ constructor(code,message,ids){super(message);this.name='SolidEditError';this.code=code;this.ids=ids.slice();}
+}
 function validateEdit(before,after){
  const old=new Map(before.entities.map(e=>[e.id,e])),changed=new Set(after.entities.filter(e=>!old.has(e.id)||geom(e)!==geom(old.get(e.id))).map(e=>e.id));
  if(!changed.size)return after;const H=typeof module!=='undefined'?require('./rig.js'):root.SGRig;
  const es=after.entities.filter(solid),boxes=new Map(es.map(e=>[e.id,bounds(e)])),previous=new Map();
  function prior(e){if(!e||!solid(e))return null;if(!previous.has(e.id))previous.set(e.id,bounds(e));return previous.get(e.id);}
  for(const e of es){if(!changed.has(e.id))continue;const o=old.get(e.id);
- if(e.mesh&&(!o||!solid(o)||JSON.stringify([e.mesh,e.rig?.pose,e.rig?.weights,e.rig?.fit,e.size])!==JSON.stringify([o.mesh,o.rig?.pose,o.rig?.weights,o.rig?.fit,o.size]))){const v=e.rig?H.deform(e.mesh,e.rig,e.size):e.mesh.vertices;if(!validSurface(e.mesh,v)||e.rig&&!validSurface(e.mesh))throw Error('Superfícies se atravessam ou são degeneradas: '+e.name);const info=closedSolid(e.mesh,v);if(!info.valid)throw Error('Malha sólida inválida (aberta, não-manifold, orientação ou volume): '+e.name);if(e.rig&&v.some(q=>q[1]<-1e-7))throw Error('Pose atravessa a base local: '+e.name);}
+ if(e.mesh&&(!o||!solid(o)||JSON.stringify([e.mesh,e.rig?.pose,e.rig?.weights,e.rig?.fit,e.size])!==JSON.stringify([o.mesh,o.rig?.pose,o.rig?.weights,o.rig?.fit,o.size]))){const v=e.rig?H.deform(e.mesh,e.rig,e.size):e.mesh.vertices;if(!validSurface(e.mesh,v)||e.rig&&!validSurface(e.mesh))throw new SolidEditError('SURFACE_INVALID','Superfícies se atravessam ou são degeneradas: '+e.name,[e.id]);const info=closedSolid(e.mesh,v);if(!info.valid)throw new SolidEditError('TOPOLOGY_INVALID','Malha sólida inválida (aberta, não-manifold, orientação ou volume): '+e.name,[e.id]);if(e.rig&&v.some(q=>q[1]<-1e-7))throw new SolidEditError('POSE_FLOOR','Pose atravessa a base local: '+e.name,[e.id]);}
  const a=boxes.get(e.id),a0=prior(o);
  for(const b of es){if(b===e)continue;const b1=boxes.get(b.id),ob=old.get(b.id),b0=prior(ob),prev=a0&&b0?pairVolume(o,ob,a0,b0):0,now=pairVolume(e,b,a,b1);
- if(now>prev+EPS)throw Error('Colisão sólida: '+e.name+' × '+b.name+' (contato permitido; penetração bloqueada)');
- if(a0&&b0&&o&&ob&&(JSON.stringify(e.size)!==JSON.stringify(o.size)||JSON.stringify(b.size)!==JSON.stringify(ob.size))&&resizeSweep(o,ob,e,b))throw Error('Redimensionamento bloqueado: '+e.name+' × '+b.name);
- if(a0&&b0&&o&&ob&&(e.rotationY!==o.rotationY||b.rotationY!==ob.rotationY||e.position.some((v,i)=>Math.abs(v-o.position[i]-(b.position[i]-ob.position[i]))>EPS))&&angularSweep(o,ob,e,b,{boxA:a0,boxB:b0}))throw Error('Trajetória bloqueada: '+e.name+' × '+b.name);
+ if(now>prev+EPS)throw new SolidEditError('SOLID_OVERLAP','Colisão sólida: '+e.name+' × '+b.name+' (contato permitido; penetração bloqueada)',[e.id,b.id]);
+ if(a0&&b0&&o&&ob&&(JSON.stringify(e.size)!==JSON.stringify(o.size)||JSON.stringify(b.size)!==JSON.stringify(ob.size))&&resizeSweep(o,ob,e,b))throw new SolidEditError('SCALE_SWEEP','Redimensionamento bloqueado: '+e.name+' × '+b.name,[e.id,b.id]);
+ if(a0&&b0&&o&&ob&&(e.rotationY!==o.rotationY||b.rotationY!==ob.rotationY||e.position.some((v,i)=>Math.abs(v-o.position[i]-(b.position[i]-ob.position[i]))>EPS))&&angularSweep(o,ob,e,b,{boxA:a0,boxB:b0}))throw new SolidEditError('MOTION_SWEEP','Trajetória bloqueada: '+e.name+' × '+b.name,[e.id,b.id]);
  }}
  return after;
 }
-const api={solid,bounds,volume,overlap,swept,translationBlocked,crosses,intersections,sweepIntersections,nestedShells,inspect,validSurface,convex,convexSweep,pairVolume,angularSweep,resizeSweep,place,closedSolid,repairSolid,audit,validateEdit};if(typeof module!=='undefined')module.exports=api;else root.SGSolid=api;
+const api={solid,bounds,volume,overlap,swept,translationBlocked,crosses,intersections,sweepIntersections,nestedShells,inspect,validSurface,convex,convexSweep,pairVolume,angularSweep,resizeSweep,place,closedSolid,repairSolid,audit,validateEdit,SolidEditError};if(typeof module!=='undefined')module.exports=api;else root.SGSolid=api;
 })(globalThis);
