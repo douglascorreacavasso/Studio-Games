@@ -1,0 +1,64 @@
+name: Reference material viewport proof
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/reference-material-proof.yml','src/texture-engine.js','src/project.js']
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/reference-materials.test.cjs tests/texture-engine.test.cjs
+      - run: pip install playwright pillow
+      - run: python -m playwright install --with-deps chromium
+      - name: Render the eight reference material families in Studio Games
+        run: |
+          mkdir -p evidence
+          python - <<'PY'
+          from pathlib import Path
+          import json
+          from PIL import Image, ImageDraw
+          from playwright.sync_api import sync_playwright
+          ids=['StudioWeatheredWood','StudioRedBrick','StudioConcrete','StudioDiamondPlate','StudioNeutralFabric','StudioCobblestone','StudioGravel','StudioCeramicTile']
+          kinds=['wood','stone','stone','metal','fabric','stone','ground','stone']
+          out=Path('evidence')
+          reports=[]
+          with sync_playwright() as p:
+              b=p.chromium.launch(args=['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+              page=b.new_page(viewport={'width':1440,'height':1000})
+              page.set_default_timeout(120000)
+              errors=[]
+              page.on('pageerror',lambda e:errors.append(str(e)))
+              page.goto((Path.cwd()/'oficina.html').as_uri())
+              for id,kind in zip(ids,kinds):
+                  scene=page.evaluate("""([id,kind])=>{const p=SGCore.blank('Mimetismo '+id);p.area=8;p.environment.sky='#344451';p.environment.ground='#30383e';p.render={style:'realistic',quality:'high',level:5};p.entities=[SGCore.entity('sample',{name:id,shape:'sphere',position:[0,0,0],size:[3,3,3],color:'#ffffff',surface:{kind,asset:id,scale:1,roughness:.75,metallic:kind==='metal'?.9:0,textureSeed:0}})];return SGCore.validate(p)}""",[id,kind])
+                  (out/(id+'.json')).write_text(json.dumps(scene,indent=2))
+                  page.locator('#file').set_input_files({'name':id+'.json','mimeType':'application/json','buffer':json.dumps(scene).encode()})
+                  page.locator('[data-tab="quality"]').click()
+                  page.get_by_role('button',name='Visão geral',exact=True).click()
+                  assert page.locator('#mode').inner_text()=='WebGL'
+                  with page.expect_download() as d:page.get_by_role('button',name='Exportar auditoria de texturas JSON',exact=True).click()
+                  report=json.loads(Path(d.value.path()).read_text())
+                  assert report['requested']==5 and report['requestedSatisfied'],report
+                  assert len(report['materials'])==1 and report['materials'][0]['ready'],report
+                  page.locator('#view').screenshot(path=str(out/(id+'.png')))
+                  reports.append(report)
+              assert not errors,errors
+              b.close()
+          sheet=Image.new('RGB',(1000,4*350),'#182530');d=ImageDraw.Draw(sheet)
+          for i,id in enumerate(ids):
+              im=Image.open(out/(id+'.png')).convert('RGB');im.thumbnail((500,320));x=i%2*500;y=i//2*350;sheet.paste(im,(x+(500-im.width)//2,y));d.text((x+12,y+323),id,fill='white')
+          sheet.save(out/'viewport-materials.jpg',quality=95)
+          (out/'audit.json').write_text(json.dumps({'reports':reports,'fidelity_certified':False,'scope':'actual viewport and readiness, not reference similarity'},indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reference-material-viewport
+          path: evidence/
