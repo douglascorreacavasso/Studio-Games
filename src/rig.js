@@ -81,5 +81,33 @@ function moveKey(c,index,time){if(!validClip(c)||!Number.isInteger(index)||index
 function resizeClip(c,duration){if(!validClip(c)||!Number.isFinite(duration)||duration<.1||duration>60)throw Error('Duração inválida');const q=JSON.parse(JSON.stringify(c)),scale=duration/c.duration;q.keys=q.keys.map(k=>({...k,t:k.t*scale}));q.keys[0].t=0;q.keys.at(-1).t=duration;if(q.events)q.events=q.events.map(e=>({...e,t:Math.min(duration,e.t*scale)}));q.duration=duration;if(!validClip(q))throw Error('Duração inválida');return q;}
 function adjustJoint(mesh,rig,size,name,position){if(!bones.some(b=>b[0]===name))throw Error('Osso desconhecido');const fit=JSON.parse(JSON.stringify(rig.fit||{offset:[0,0,0],scale:[1,1,1]}));fit.joints={...(fit.joints||{}),[name]:position};if(!validFit(fit))throw Error('Articulação fora do volume local');const centers=bones.map(b=>jointCoord(b[0],b[2],fit));for(let i=1;i<bones.length;i++)if(Math.hypot(...sub(centers[i],centers[bones[i][1]]))<.001)throw Error('Articulações sobrepostas');const next=bind(mesh,size,fit);next.pose=JSON.parse(JSON.stringify(rig.pose));if(rig.motion)next.motion=JSON.parse(JSON.stringify(rig.motion));return next;}
 function setWeight(mesh,rig,index,bone,weight){if(!valid(mesh,rig)||!Number.isInteger(index)||!mesh.vertices[index]||!Number.isInteger(bone)||!bones[bone]||!Number.isFinite(weight)||weight<0||weight>1)throw Error('Peso inválido');const q=JSON.parse(JSON.stringify(rig)),old=q.weights[index].filter(w=>w[0]!==bone&&w[1]>0).sort((a,b)=>b[1]-a[1]).slice(0,weight>0?3:4);if(weight<1&&!old.length)throw Error('Escolha um segundo osso para redistribuir o peso');const sum=old.reduce((s,w)=>s+w[1],0);q.weights[index]=old.filter(()=>weight<1).map(([i,w])=>[i,w/sum*(1-weight)]);if(weight>0)q.weights[index].push([bone,weight]);return q;}
-const api={bones,body,valid,transforms,deform,preset,library,clip,sample,crossedEvents,validClip,validMotion,validFit,bind,importOBJ,jointCoord,adjustJoint,setWeight,setKey,removeKey,moveKey,resizeClip};if(typeof module!=='undefined')module.exports=api;else root.SGRig=api;
+// Two-joint CCD inverse kinematics in entity-local physical units.
+const limbs=Object.freeze({handL:[7,6,5],handR:[10,9,8],footL:[13,12,11],footR:[16,15,14]});
+const transpose=m=>m[0].map((_,i)=>m.map(r=>r[i]));
+function axisRotation(axis,a){const [x,y,z]=axis,c=Math.cos(a),s=Math.sin(a),t=1-c;return [[t*x*x+c,t*x*y-s*z,t*x*z+s*y],[t*x*y+s*z,t*y*y+c,t*y*z-s*x],[t*x*z-s*y,t*y*z+s*x,t*z*z+c]];}
+function toEuler(m){const y=Math.asin(Math.max(-1,Math.min(1,-m[2][0]))),cy=Math.cos(y);let x,z;if(Math.abs(cy)>1e-7){x=Math.atan2(m[2][1],m[2][2]);z=Math.atan2(m[1][0],m[0][0]);}else{x=0;z=Math.atan2(-m[0][1],m[1][1]);}return [x,y,z].map(a=>Math.max(-180,Math.min(180,a*180/Math.PI)));}
+function solveIK(rig,size,limb,target,options={}){
+ if(!Object.hasOwn(limbs,limb)||!validPose(rig?.pose)||!Array.isArray(size)||size.length!==3||size.some(v=>!Number.isFinite(v)||v<=0)||!Array.isArray(target)||target.length!==3||target.some(v=>!Number.isFinite(v)||Math.abs(v)>3))throw Error('Alvo IK inválido');
+ const {iterations=48,tolerance=.002}=options;if(!Number.isInteger(iterations)||iterations<1||iterations>100||!Number.isFinite(tolerance)||tolerance<=0||tolerance>.1)throw Error('Parâmetros IK inválidos');
+ const [end,...chain]=limbs[limb],goal=mul(target,size),pose=JSON.parse(JSON.stringify(rig.pose)),initial=transforms(rig,size,pose);let best=JSON.parse(JSON.stringify(pose)),error=Math.hypot(...sub(initial[end].origin,goal)),used=0;
+ // A fixed limb chain avoids dragging the torso or unrelated limbs.
+ for(let i=0;i<iterations&&error>tolerance;i++){used=i+1;for(const j of chain){const t=transforms(rig,size,pose),pivot=t[j].origin,u=sub(t[end].origin,pivot),v=sub(goal,pivot),lu=Math.hypot(...u),lv=Math.hypot(...v);if(lu<1e-9||lv<1e-9)continue;
+ const a=scale(u,1/lu),b=scale(v,1/lv),cos=Math.max(-1,Math.min(1,dot(a,b)));if(cos>1-1e-12)continue;let axis=cross(a,b);if(Math.hypot(...axis)<1e-8)axis=cross(a,Math.abs(a[0])<.8?[1,0,0]:[0,1,0]);const parent=bones[j][1],pm=parent>=0?t[parent].matrix:identity(),localAxis=apply(transpose(pm),unit(axis)),angle=Math.min(Math.acos(cos),Math.PI/3);
+ pose[bones[j][0]]=toEuler(matrixMul(axisRotation(localAxis,angle),rotation(pose[bones[j][0]]||[0,0,0])));
+ const e=Math.hypot(...sub(transforms(rig,size,pose)[end].origin,goal));if(e<error){error=e;best=JSON.parse(JSON.stringify(pose));}
+ if(error<=tolerance)break;
+ }}
+ return {pose:best,error,reached:error<=tolerance,iterations:used,position:transforms(rig,size,best)[end].origin.map((v,i)=>v/size[i])};
+}
+// Local weighted-region edit, preserving the original mesh and normalized influences.
+function paintWeights(mesh,rig,size,index,bone,radius,strength,target){
+ if(!valid(mesh,rig)||!Number.isInteger(index)||!mesh.vertices[index]||!Number.isInteger(bone)||!bones[bone]||!Array.isArray(size)||size.length!==3||size.some(v=>!Number.isFinite(v)||v<=0)||!Number.isFinite(radius)||radius<=0||radius>10||!Number.isFinite(strength)||strength<0||strength>1||!Number.isFinite(target)||target<0||target>1)throw Error('Pincel de pesos inválido');
+ const next=JSON.parse(JSON.stringify(rig)),center=mul(mesh.vertices[index],size);let count=0;
+ for(let i=0;i<mesh.vertices.length;i++){const d=Math.hypot(...sub(mul(mesh.vertices[i],size),center));if(d>=radius)continue;const old=rig.weights[i],w=old.find(v=>v[0]===bone)?.[1]||0,f=strength*(1-d/radius)**2,value=w+(target-w)*f;if(Math.abs(value-w)<1e-8)continue;
+ let rest=old.filter(v=>v[0]!==bone&&v[1]>0).sort((a,b)=>b[1]-a[1]).slice(0,value>1e-8?3:4);
+ if(!rest.length&&value<1-1e-8){const parent=bones[bone][1];rest=[[parent<0?1:parent,1]];}
+ const total=rest.reduce((s,v)=>s+v[1],0);const weights=value>=1-1e-8?[[bone,1]]:rest.map(([b,w])=>[b,w/total*(1-value)]);if(value>1e-8&&value<1-1e-8)weights.push([bone,value]);const sum=weights.reduce((s,v)=>s+v[1],0);next.weights[i]=weights.map(([b,w])=>[b,w/sum]);count++;
+ }return {rig:next,count};
+}
+const api={bones,body,valid,transforms,deform,preset,library,clip,sample,crossedEvents,validClip,validMotion,validFit,bind,importOBJ,jointCoord,adjustJoint,setWeight,setKey,removeKey,moveKey,resizeClip,limbs,solveIK,paintWeights};if(typeof module!=='undefined')module.exports=api;else root.SGRig=api;
 })(globalThis);
