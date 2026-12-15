@@ -85,6 +85,20 @@ function angularSweep(a,b,nextA,nextB=b,options={}){
  let budget=256;function interval(lo,hi,depth){if(--budget<0)return true;const t=(lo+hi)/2,X=at(x,{position:pa},va,da,t),Y=at(y,{position:pb},vb,db,t);if(certified(X,Y,(hi-lo)/2))return false;if(convexSweep(X,Y)||depth>=12)return true;return interval(lo,t,depth+1)||interval(t,hi,depth+1);}
  return interval(0,1,0);
 }
+// Place newly created objects (or rigid assemblies) in a free position rather
+// than repeatedly spawning at the origin. Deterministic bounded search.
+function place(p,parts,preferred=[0,0,0],gap=.08){
+ if(!Array.isArray(parts)||!parts.length||!Array.isArray(preferred)||preferred.length!==3||!preferred.every(Number.isFinite)||!Number.isFinite(gap)||gap<0||gap>1)throw Error('Posicionamento inválido');
+ const boxes=parts.map(bounds),es=p.entities.filter(solid),obstacles=es.map(bounds),half=p.area/2;
+ const lo=[0,1,2].map(i=>Math.min(...boxes.map(b=>b[0][i]))),hi=[0,1,2].map(i=>Math.max(...boxes.map(b=>b[1][i])));
+ if(hi[0]-lo[0]>p.area||hi[2]-lo[2]>p.area)throw Error('Peça maior que o território');
+ const step=Math.max(.25,Math.min(2,Math.max(hi[0]-lo[0],hi[2]-lo[2])/2+gap));
+ const center=preferred.slice();center[0]=Math.max(-half-lo[0],Math.min(half-hi[0],center[0]));center[2]=Math.max(-half-lo[2],Math.min(half-hi[2],center[2]));
+ function tryAt(dx,dz){const delta=[center[0]+dx,center[1],center[2]+dz];if(lo[0]+delta[0]<-half-EPS||hi[0]+delta[0]>half+EPS||lo[2]+delta[2]<-half-EPS||hi[2]+delta[2]>half+EPS)return null;for(const b of boxes){const q=[b[0].map((v,i)=>v+delta[i]-gap/2),b[1].map((v,i)=>v+delta[i]+gap/2)];if(obstacles.some(o=>overlap(q,o)))return null;}return parts.map(e=>({...e,position:e.position.map((v,i)=>v+delta[i])}));}
+ let result=tryAt(0,0);if(result)return result;
+ for(let ring=1;ring<=Math.min(40,Math.ceil(p.area/step));ring++)for(let x=-ring;x<=ring;x++)for(const z of (Math.abs(x)===ring?Array.from({length:2*ring+1},(_,i)=>i-ring):[-ring,ring])){result=tryAt(x*step,z*step);if(result)return result;}
+ throw Error('Nenhuma posição livre encontrada no limite de busca. Libere espaço na cena.');
+}
 function audit(p){const issues=[];const es=p.entities.filter(solid),boxes=es.map(bounds);for(let i=0;i<es.length;i++){const e=es[i];if(e.mesh){const H=typeof module!=='undefined'?require('./rig.js'):root.SGRig,info=inspect(e.mesh,e.rig?H.deform(e.mesh,e.rig,e.size):e.mesh.vertices);if(info.crossing.length||info.nested||info.degenerate||info.open||info.nonManifold||info.orientation||info.components!==1)issues.push({id:e.id,type:'mesh',...info});}for(let j=0;j<i;j++)if(pairVolume(e,es[j],boxes[i],boxes[j])>0)issues.push({id:e.id,other:es[j].id,type:'bounds'});}return issues;}
 // Check edits atomically; legacy intersections are reported, not silently destroyed.
 const geom=e=>JSON.stringify([e.position,e.size,e.rotationY,e.shape,e.mesh,e.rig?.pose,e.rig?.weights,e.rig?.fit,e.collision,e.role]);
@@ -102,5 +116,5 @@ function validateEdit(before,after){
  }}
  return after;
 }
-const api={solid,bounds,volume,overlap,swept,translationBlocked,crosses,intersections,nestedShells,inspect,validSurface,convex,convexSweep,pairVolume,angularSweep,audit,validateEdit};if(typeof module!=='undefined')module.exports=api;else root.SGSolid=api;
+const api={solid,bounds,volume,overlap,swept,translationBlocked,crosses,intersections,nestedShells,inspect,validSurface,convex,convexSweep,pairVolume,angularSweep,place,audit,validateEdit};if(typeof module!=='undefined')module.exports=api;else root.SGSolid=api;
 })(globalThis);
