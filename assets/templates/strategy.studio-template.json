@@ -1,0 +1,10 @@
+{
+  "schema": "studio.games.template/1",
+  "template": "strategy",
+  "name": "Colônia de fronteira",
+  "dimension": "2D",
+  "params": {
+    "time": 90,
+    "target": 60
+  }
+}
