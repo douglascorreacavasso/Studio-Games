@@ -19,8 +19,8 @@ function boot(project,renderGame){
 }
 function exportHTML(project){
  T.validate(project);
- const data=JSON.stringify(project).replace(/[<>&\u2028\u2029]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
- const script=T.runtimeSource()+'\n;('+boot.toString()+')('+data+',('+render.toString()+'));';
+ const data=JSON.stringify(JSON.stringify(project)).replace(/[<>&\u2028\u2029]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
+ const script=T.runtimeSource()+'\n;('+boot.toString()+') (JSON.parse('+data+'),('+render.toString()+'));';
  if(/<\/script/i.test(script))throw Error('Código de exportação inválido');
  return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; connect-src \'none\'; base-uri \'none\'; form-action \'none\'"><title>Studio Games</title><style>body{margin:0;background:#111b28;color:#e9f3fa;font:16px system-ui}main{max-width:1000px;margin:auto;padding:20px}canvas{width:100%;display:block;aspect-ratio:16/9;background:#182c45;border-radius:12px}button{background:#243d51;border:1px solid #56788c;color:inherit;font:inherit;border-radius:8px;padding:12px;touch-action:none;cursor:pointer}.row{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}#status{color:#8be5dd;font-weight:bold}canvas:focus-visible,button:focus-visible{outline:2px solid #72dce0}</style></head><body><main><h1 id="name"></h1><p id="keys"></p><canvas id="game" width="800" height="450" tabindex="0" aria-label="Área do jogo"></canvas><p id="status" role="status"></p><p id="score"></p><div class="row"><button id="play">Jogar</button><button id="restart">Reiniciar</button></div><div class="row" id="touch"></div><small>Exportado com Studio Games · funciona offline</small></main><script>'+script+'</script></body></html>';
 }

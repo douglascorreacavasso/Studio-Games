@@ -53,13 +53,13 @@ jobs:
               finally:page.keyboard.up('ArrowRight')
               page.screenshot(path=str(out/'line-win.png'))
               page.locator('#restart').click()
-              assert 'PRÉVIA' in page.locator('#status').inner_text()
+              page.wait_for_function("document.querySelector('#status').textContent.includes('PRÉVIA')")
               page.goto((Path.cwd()/'modelos.html').as_uri())
               page.locator('[data-template="platform"]').click()
               page.locator('#longPlatform').click()
               with page.expect_download() as d:page.locator('#exportGame').click()
               content=Path(d.value.path()).read_text()
-              assert '"width":2400' in content
+              assert r'\"width\":2400' in content
               assert 'Exportado com Studio Games' in content
               assert not errors,errors
               assert not requests,requests
