@@ -1,0 +1,65 @@
+name: V15 texture library proof
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'src/material-library.js'
+      - 'src/editor.js'
+      - 'scripts/*v15.py'
+      - '.github/workflows/material-library-v15.yml'
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: node --test tests/material-library.test.cjs
+      - run: pip install numpy opencv-python-headless pillow playwright
+      - run: python scripts/test_materials_v15.py
+      - run: python -m playwright install --with-deps chromium
+      - run: |
+          mkdir -p evidence
+          python - <<'PY'
+          from PIL import Image
+          from pathlib import Path
+          import subprocess
+          from playwright.sync_api import sync_playwright
+          out=Path('evidence')
+          Image.new('RGB',(64,64),(120,80,50)).save(out/'sample.png')
+          subprocess.check_call(['python','scripts/extract_material_v15.py',str(out/'sample.png'),'--id','CustomV15ShieldWood','--label','Teste sintético','--out',str(out/'pack.json')])
+          with sync_playwright() as p:
+              browser=p.chromium.launch(args=['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+              page=browser.new_page(viewport={'width':1440,'height':1000})
+              errors=[]
+              page.on('pageerror',lambda e:errors.append(str(e)))
+              page.goto((Path.cwd()/'oficina.html').as_uri())
+              page.locator('[data-tab="quality"]').click()
+              page.get_by_label('Pacote de texturas de referência').set_input_files(out/'pack.json')
+              page.get_by_role('button',name='Importar pacote de texturas V15',exact=True).click()
+              page.get_by_text('1 materiais importados e persistidos',exact=False).wait_for()
+              page.reload()
+              page.locator('[data-tab="quality"]').click()
+              page.get_by_text('1 materiais armazenados neste perfil.',exact=True).wait_for()
+              page.locator('[data-tab="components"]').click()
+              page.get_by_label('Biblioteca PBR').select_option('CustomV15ShieldWood')
+              page.get_by_role('button',name='Carregar da biblioteca local',exact=True).click()
+              page.locator('#pbrLoadStatus[data-state="ready"]').wait_for()
+              page.screenshot(path=str(out/'library.png'))
+              page.get_by_role('button',name='Aplicar material',exact=True).click()
+              assert page.get_by_label('Biblioteca PBR').input_value()=='CustomV15ShieldWood'
+              assert not errors,errors
+              browser.close()
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: material-library-v15
+          path: evidence/
