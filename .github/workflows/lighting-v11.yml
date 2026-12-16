@@ -1,0 +1,22 @@
+name: V11 lighting proof
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/lighting_v11.py'
+      - 'scripts/test_lighting_v11.py'
+      - 'scripts/shaded_surface.py'
+      - '.github/workflows/lighting-v11.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install numpy==2.3.5 opencv-python-headless==4.13.0.92
+      - run: python scripts/test_lighting_v11.py
