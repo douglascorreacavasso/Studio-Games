@@ -44,7 +44,7 @@ jobs:
               page.locator('[data-tab="quality"]').click()
               page.get_by_label('Pacote de texturas de referência').set_input_files(out/'pack.json')
               page.get_by_role('button',name='Importar pacote de texturas V15',exact=True).click()
-              page.get_by_text('1 materiais importados e persistidos',exact=False).wait_for()
+              page.locator('#controls').get_by_text('1 materiais importados e persistidos',exact=False).wait_for()
               page.reload()
               page.locator('[data-tab="quality"]').click()
               page.get_by_text('1 materiais armazenados neste perfil.',exact=True).wait_for()
