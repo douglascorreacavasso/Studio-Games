@@ -6,14 +6,31 @@
     "CustomV18FiredClay": "Argila queimada / cerâmica",
     "CustomV18StoneBlock": "Pedra arredondada individual (sem junta)",
     "CustomV18WallRelief": "Pedra entalhada do painel",
-    "CustomV18TowerStone": "Alvenaria da torre",
-    "CustomV18ShrineStone": "Pedra do santuário",
     "CustomV18WoodBoard": "Madeira — tábua individual",
     "CustomV18Water": "Água — candidato paramétrico",
     "CustomV18Glass": "Vidro — candidato paramétrico",
-    "CustomV18Ice": "Gelo — candidato paramétrico"
+    "CustomV18Ice": "Gelo — candidato paramétrico",
+    "CustomV18WoodSixCourses": "Madeira — seis tábuas horizontais"
   },
   "distribution": "local-pack-required",
   "rejectedAsWood": "V17Wood",
-  "opticalStatus": "parameter-only in WebGL"
+  "opticalStatus": "parameter-only in WebGL",
+  "quarantined": {
+    "CustomV18TowerStone": {
+      "label": "Alvenaria da torre",
+      "reason": "Window/background contamination"
+    },
+    "CustomV18ShrineStone": {
+      "label": "Pedra do santuário",
+      "reason": "Blue emission contamination"
+    }
+  },
+  "activeCandidateCount": 10,
+  "sourceReview": {
+    "stonePrior": 5,
+    "stoneNewCandidates": 2,
+    "stoneQuarantined": 2,
+    "concreteAndBrickSeparate": true,
+    "celticUncertain": true
+  }
 }
