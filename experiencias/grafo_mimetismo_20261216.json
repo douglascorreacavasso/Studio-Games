@@ -524,6 +524,30 @@
       ],
       "rule": "Medir dimensão e largura do padrão em unidades físicas, atribuir materiais por face ou seção, separar material óptico e efeitos de fogo, usar a mesma direção para sombra e iluminação; excluir recortes contaminados.",
       "status": "candidate_rule"
+    },
+    {
+      "id": "studio_v19",
+      "type": "episode",
+      "label": "Biblioteca interoperável: backup, transferência e orçamento de prévia",
+      "status": "partial",
+      "source": "docs/BIBLIOTECA_V19_INTERCAMBIO.md",
+      "metrics": {
+        "player_maps_transferred": 0,
+        "preview_import_limit": 8
+      },
+      "limits": "Catálogo PLAYER ampliado ainda não disponível; validação de execução pendente; sem alteração óptica, instalador ou pesos neurais."
+    },
+    {
+      "id": "portable_library",
+      "type": "lesson",
+      "label": "Separar catálogo, mapas persistentes e memória gráfica",
+      "tags": [
+        "texture",
+        "qa",
+        "player"
+      ],
+      "rule": "Não tratar metadados como mapas; exigir os seis canais, preservar IDs existentes por padrão, exportar antes de substituir e relatar materiais ausentes.",
+      "status": "candidate_rule"
     }
   ],
   "edges": [
@@ -831,6 +855,21 @@
       "from": "metric_surface",
       "to": "shadow",
       "relation": "requires"
+    },
+    {
+      "from": "studio_v18",
+      "to": "studio_v19",
+      "relation": "before"
+    },
+    {
+      "from": "studio_v19",
+      "to": "portable_library",
+      "relation": "supports"
+    },
+    {
+      "from": "portable_library",
+      "to": "material_library",
+      "relation": "informs"
     }
   ],
   "training_status": "experience_graph_persisted_no_neural_weights_updated",
