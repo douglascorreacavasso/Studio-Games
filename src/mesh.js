@@ -2,8 +2,8 @@
 function box(){const m=(typeof module!=='undefined'?require('./geometry.js'):root.SGGeometry).build('box');return {vertices:m.vertices.map(v=>v.slice()),faces:m.faces.map(f=>f.slice())};}
 function subdivide(m){if(m.faces.length*4>8192)throw Error('Limite de subdivisão: 8192 triângulos por peça');const vertices=m.vertices.map(v=>v.slice()),faces=[],edges=new Map();
 function mid(a,b){const k=[Math.min(a,b),Math.max(a,b)].join(':');if(!edges.has(k)){if(vertices.length>=4096)throw Error('Limite de 4096 vértices');edges.set(k,vertices.length);vertices.push(vertices[a].map((x,i)=>(x+vertices[b][i])/2));}return edges.get(k);}
-for(const [a,b,c] of m.faces){const ab=mid(a,b),bc=mid(b,c),ca=mid(c,a);faces.push([a,ab,ca],[ab,b,bc],[ca,bc,c],[ab,bc,ca]);}return {vertices,faces};}
-function moveVertex(m,index,v){if(!Number.isInteger(index)||!m.vertices[index]||!Array.isArray(v)||v.length!==3||v.some((x,i)=>!Number.isFinite(x)||x<(i===1?0:-.5)||x>(i===1?1:.5)))throw Error('Vértice fora dos limites locais');const vertices=m.vertices.map((p,i)=>i===index?v.slice():p.slice());return {vertices,faces:m.faces.map(f=>f.slice())};}
+for(const [a,b,c] of m.faces){const ab=mid(a,b),bc=mid(b,c),ca=mid(c,a);faces.push([a,ab,ca],[ab,b,bc],[ca,bc,c],[ab,bc,ca]);}return {vertices,faces,...(m.faceSlots?{faceSlots:m.faceSlots.flatMap(s=>[s,s,s,s])}:{})};}
+function moveVertex(m,index,v){if(!Number.isInteger(index)||!m.vertices[index]||!Array.isArray(v)||v.length!==3||v.some((x,i)=>!Number.isFinite(x)||x<(i===1?0:-.5)||x>(i===1?1:.5)))throw Error('Vértice fora dos limites locais');const vertices=m.vertices.map((p,i)=>i===index?v.slice():p.slice());return {vertices,faces:m.faces.map(f=>f.slice()),...(m.faceSlots?{faceSlots:m.faceSlots.slice()}:{})};}
 // Closed, convex-section stone with tapered caps and seeded irregularity.
 // Local coordinates stay within the same normalized box used by collision bounds.
 function stone(seed=1,wear=.65){
@@ -36,7 +36,7 @@ function sculpt(m,index,mode,radius,strength){
  const n=t.normals[i],len=norm(n)||1;return n.map(x=>x/len*w*.12*(mode==='inflate'?1:-1));});
  // Backtracking rejects collapsed or reversed faces; no claim of global self-intersection detection.
  for(let scale=1;scale>=1/128;scale/=2){const vertices=original.map((v,i)=>v.map((x,j)=>clamp(x+delta[i][j]*scale,j)));
- if(m.faces.every(f=>{const [a,b,c]=f.map(i=>original[i]),[d,e,g]=f.map(i=>vertices[i]),before=cross(sub(b,a),sub(c,a)),after=cross(sub(e,d),sub(g,d));return norm(after)>Math.max(1e-10,norm(before)*.05)&&dot(before,after)>0;}))return {vertices,faces:m.faces.map(f=>f.slice())};}
+ if(m.faces.every(f=>{const [a,b,c]=f.map(i=>original[i]),[d,e,g]=f.map(i=>vertices[i]),before=cross(sub(b,a),sub(c,a)),after=cross(sub(e,d),sub(g,d));return norm(after)>Math.max(1e-10,norm(before)*.05)&&dot(before,after)>0;}))return {vertices,faces:m.faces.map(f=>f.slice()),...(m.faceSlots?{faceSlots:m.faceSlots.slice()}:{})};}
  throw Error('Pincel bloqueado para preservar as faces');}
 function worldVertices(e){const a=e.rotationY*Math.PI/180,c=Math.cos(a),s=Math.sin(a);return e.mesh.vertices.map(v=>{const [x,y,z]=v.map((n,i)=>n*e.size[i]);return [e.position[0]+c*x+s*z,e.position[1]+y,e.position[2]-s*x+c*z];});}
 function pickVertex(points,x,y,tolerance=12){let best=null;for(let i=0;i<points.length;i++){const q=points[i];if(!q.every(Number.isFinite)||q[2]<=.1)continue;const d=Math.hypot(q[0]-x,q[1]-y);if(d>tolerance)continue;if(!best||d<best.d-2||(Math.abs(d-best.d)<=2&&q[2]<best.depth))best={index:i,d,depth:q[2]};}return best?.index??null;}

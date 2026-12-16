@@ -76,8 +76,8 @@ function auditScene(p,materialStatus,renderer='WebGL'){
   let preview=level===1?1:base?.ready?Math.min(level,7):null;if(preview>=7&&!blendActive)preview=6;if(preview>=6&&!microActive)preview=5;if(preview>=4&&!normalActive)preview=3;
   entities.push({id:e.id,material:id,kind,intentionalSolid:kind==='solid'&&!id,layer:layer?.asset||null,blendActive,normalActive,microActive,effectivePreviewLevel:preview,offlineRequired:level>=8});
  }
- const materials=[...ids].map(id=>materialStatus(id,level)),applicable=entities.filter(e=>!e.intentionalSolid&&e.material),sceneHasBlend=entities.some(e=>e.blendActive);
- return {schema:'studio.games.texture-audit/1',requested:level,renderer,materials,entities,sceneHasBlend,requestedSatisfied:renderer==='WebGL'&&level<=7&&(level===1||applicable.length>0&&applicable.every(e=>e.effectivePreviewLevel>=Math.min(level,6))&&(level<7||sceneHasBlend))};
+ const sectionIds=new Set(p.entities.flatMap(e=>Object.values(e.surface?.slots||{}).map(s=>s.asset)));for(const id of sectionIds)ids.add(id);const materials=[...ids].map(id=>materialStatus(id,level)),applicable=entities.filter(e=>!e.intentionalSolid&&e.material),sceneHasBlend=entities.some(e=>e.blendActive);
+ return {schema:'studio.games.texture-audit/1',requested:level,renderer,materials,entities,sceneHasBlend,sectionMaterials:[...sectionIds],requestedSatisfied:renderer==='WebGL'&&[...sectionIds].every(id=>materialStatus(id,level).ready)&&level<=7&&(level===1||applicable.length>0&&applicable.every(e=>e.effectivePreviewLevel>=Math.min(level,6))&&(level<7||sceneHasBlend))};
 }
 const api={recipes,defaults,channels,profile,materialAt,generate,source,key,resolve,describe,assess,entityMaterial,auditScene};if(typeof module!=='undefined')module.exports=api;else root.SGTexture=api;
 })(globalThis);

@@ -1,0 +1,19 @@
+{
+  "schema": "studio.games.reference-catalog/1",
+  "materials": {
+    "CustomV18WetClay": "Argila úmida — V17 reclassificada",
+    "CustomV18Mud": "Lama úmida",
+    "CustomV18FiredClay": "Argila queimada / cerâmica",
+    "CustomV18StoneBlock": "Pedra arredondada individual (sem junta)",
+    "CustomV18WallRelief": "Pedra entalhada do painel",
+    "CustomV18TowerStone": "Alvenaria da torre",
+    "CustomV18ShrineStone": "Pedra do santuário",
+    "CustomV18WoodBoard": "Madeira — tábua individual",
+    "CustomV18Water": "Água — candidato paramétrico",
+    "CustomV18Glass": "Vidro — candidato paramétrico",
+    "CustomV18Ice": "Gelo — candidato paramétrico"
+  },
+  "distribution": "local-pack-required",
+  "rejectedAsWood": "V17Wood",
+  "opticalStatus": "parameter-only in WebGL"
+}
