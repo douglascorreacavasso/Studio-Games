@@ -9,7 +9,7 @@ const rows=[
 ['Blend de materiais','ultra',4096,'Mistura de materiais por máscaras.','Blend PBR no WebGL e Blender; vertex paint e triplanar pendentes'],
 ['Deslocamento real','ultra',4096,'Subdivisão e altura deslocam vértices.','Displace offline; POM e tesselação dinâmica pendentes'],
 ['Scan + iluminação avançada','cinema',8192,'Assets escaneados e iluminação indireta.','Cycles offline; reconstrução por fotos, streaming e RT em jogo pendentes'],
-['Cinemático','cinema',8192,'Pipeline high-poly, bake e path tracing.','Cycles offline; bake high→low, geometria virtual e produção AAA pendentes']
+['Cinemático extremo','cinema',8192,'8K, altura de 16 bits e microgeometria multiescala.','Produção offline V17; bake high→low e path tracing integral ainda pendentes']
 ];
 const recipes=Object.freeze(rows.map((r,i)=>Object.freeze({level:i+1,name:r[0],quality:r[1],texture:r[2],example:r[3],tools:r[4],offline:i>=5})));
 function recipe(level){if(!Number.isInteger(level)||level<1||level>10)throw Error('Nível gráfico deve estar entre 1 e 10');return recipes[level-1];}
