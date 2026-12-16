@@ -1,0 +1,19 @@
+name: V13 tracking proof
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/*v13.py'
+      - '.github/workflows/tracking-v13.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install numpy==2.3.5 opencv-python-headless==4.13.0.92
+      - run: python scripts/test_v13.py
