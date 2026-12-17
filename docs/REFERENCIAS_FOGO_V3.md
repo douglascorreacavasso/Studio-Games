@@ -9,7 +9,7 @@ Dez imagens fornecidas pelo usuário, em ordem de envio, analisadas visualmente.
 |5|740×740|31f08ec016dafc23|Chama clara em faixa; quadriculado é fundo RGB, não alfa comprovado|front|
 |6|365×547|748df0b7b8ad9158|Chamas baixas e altas, brasas isoladas|wind|
 |7|2048×1170|340b02a2dbcd38ae|Membranas curvas luminosas e regiões escuras|turbulent|
-|8|800×800|97e36ac201a7a226|Rede de células brilhantes, massas alaranjadas; aparência estilizada|energy|
+|8|800×800|8a4f059216e67538|Rede de células brilhantes, massas alaranjadas; aparência estilizada|energy|
 |9|640×359|97e36ac201a7a226|Partículas, trilhas luminosas e desfoque|embers|
 |10|365×547|23ed204aa173d6d0|Magma próximo: crosta escura granular e fissuras quentes|magma|
 
