@@ -69,6 +69,10 @@ class TestScan(unittest.TestCase):
         self.assertLessEqual(len(data),24_000_000)
         with Image.open(io.BytesIO(base64.b64decode(data))) as back:
             self.assertEqual(back.tobytes(),im.tobytes())
+    def test_eight_distinct_source_plans(self):
+        self.assertEqual(len(ASSETS),8)
+        self.assertEqual(len({v[0] for v in ASSETS.values()}),8)
+        self.assertEqual(len({v[1] for v in ASSETS.values()}),8)
     def test_low_sources(self):
         for b in ASSETS:
             im,proof=low_image(b);self.assertEqual(im.size,(48,48));self.assertEqual(proof['license'],'CC0')

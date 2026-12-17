@@ -1,6 +1,6 @@
 {
   "schema": "studio.games.voxel-candidates/1",
-  "status": "source_page_verified_not_downloaded",
+  "status": "candidate_registry_not_visual_approval",
   "candidates": [
     {
       "block": "minecraft:oak_planks",
@@ -55,6 +55,42 @@
       "license": "CC0",
       "status": "candidate",
       "note": "Espécie não confirmada; apenas equivalente visual."
+    },
+    {
+      "block": "minecraft:stone",
+      "provider": "Poly Haven",
+      "asset": "rock_01",
+      "url": "https://polyhaven.com/a/rock_01",
+      "license": "CC0",
+      "status": "candidate",
+      "note": "Rocha cinza; face natural"
+    },
+    {
+      "block": "minecraft:bricks",
+      "provider": "Poly Haven",
+      "asset": "red_brick",
+      "url": "https://polyhaven.com/a/red_brick",
+      "license": "CC0",
+      "status": "candidate",
+      "note": "Tijolo cozido com argamassa; não argila pura"
+    },
+    {
+      "block": "minecraft:sand",
+      "provider": "Poly Haven",
+      "asset": "sand_01",
+      "url": "https://polyhaven.com/a/sand_01",
+      "license": "CC0",
+      "status": "candidate",
+      "note": "Areia compactada, não areia solta"
+    },
+    {
+      "block": "minecraft:clay",
+      "provider": "Poly Haven",
+      "asset": "dry_ground_01",
+      "url": "https://polyhaven.com/a/dry_ground_01",
+      "license": "CC0",
+      "status": "candidate",
+      "note": "Solo argiloso ressecado; equivalente visual, não argila pura"
     }
   ]
 }

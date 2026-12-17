@@ -1,4 +1,4 @@
-"""Acquire four selected CC0 material endpoints and build portable N1–N10 packs.
+"""Acquire selected CC0 material endpoints and build portable N1–N10 packs.
 Powered by Poly Haven — https://polyhaven.com. No secrets or local history in output.
 """
 import argparse, base64, hashlib, io, json, re, time
@@ -14,6 +14,10 @@ ASSETS={
  'cobblestone': ('cobblestone_floor_001','Cobble','Calçamento'),
  'dirt': ('park_dirt','Dirt','Terra de parque'),
  'gravel': ('gravel_ground_01','Gravel','Cascalho'),
+ 'stone': ('rock_01','Stone','Rocha cinza'),
+ 'bricks': ('red_brick','Bricks','Tijolo vermelho e argamassa'),
+ 'sand': ('sand_01','Sand','Areia compactada'),
+ 'clay': ('dry_ground_01','Clay','Solo argiloso seco (equivalente visual)'),
 }
 CHANNELS=('albedo','normal','roughness','metallic','ao','height')
 SIZES=(128,128,128,128,256,512,512,1024,1024,2048)
@@ -170,7 +174,7 @@ def run(out,blocks,levels):
             low,lowproof=low_image(block)
             maps,proof=acquire(asset)
             # Preserve actual provenance even when later level encoding fails.
-            write_atomic(folder/'provenance.json',{'schema':'studio.games.scan-provenance/1','block':'minecraft:'+block,'source':'https://polyhaven.com/a/'+asset,'license':'CC0','source_size':2048,'review':'pending','low':lowproof,'channels':proof})
+            write_atomic(folder/'provenance.json',{'schema':'studio.games.scan-provenance/1','block':'minecraft:'+block,'source':'https://polyhaven.com/a/'+asset,'license':'CC0','source_size':2048,'review':'pending','low':lowproof,'channels':proof,'analogue_note':'Solo argiloso natural, não argila pura' if block=='clay' else 'Face e escala precisam de revisão'})
             for level in levels:
                 result=build(low,maps,level)
                 write_atomic(folder/f'N{level}.json',pack(block,code,label,asset,level,result))
