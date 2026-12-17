@@ -10,6 +10,7 @@ on:
       - 'tests/template-effects.test.cjs'
       - 'tests/template-tiles.test.cjs'
       - 'tests/template-tile-assets.test.cjs'
+      - 'tests/template-solid-tiles.test.cjs'
 permissions:
   contents: read
 jobs:
@@ -154,10 +155,33 @@ jobs:
               page.locator('#status').filter(has_text='PRÉVIA').wait_for()
               assert page.locator('#game').evaluate("c=>Array.from(c.getContext('2d').getImageData(129,97,1,1).data)")==[12,220,65,255]
               page.locator('#game').screenshot(path=str(out/'custom-tiles-offline.png'))
+              page.goto((Path.cwd()/'modelos.html').as_uri())
+              page.locator('[data-template="maze"]').click()
+              page.locator('#tileLayer').select_option('solid')
+              page.locator('#tileKind').select_option('brick')
+              page.locator('#tileCol').fill('3')
+              page.locator('#tileRow').fill('1')
+              page.locator('#tileApply').click()
+              assert 'sólidos 1' in page.locator('#tileStatus').inner_text()
+              page.locator('#tileCol').fill('1')
+              page.locator('#tileApply').click()
+              assert 'sobreposto' in page.locator('#tileStatus').inner_text()
+              page.locator('#game').screenshot(path=str(out/'solid-tile-editor.png'))
+              with page.expect_download() as d:page.locator('#exportGame').click()
+              custom=out/'maze-solid-tile.html'
+              custom.write_bytes(Path(d.value.path()).read_bytes())
+              page.goto(custom.resolve().as_uri())
+              page.locator('#status').filter(has_text='PRÉVIA').wait_for()
+              page.locator('#play').click()
+              page.keyboard.down('ArrowRight')
+              try:page.wait_for_timeout(900)
+              finally:page.keyboard.up('ArrowRight')
+              assert page.locator('#game').evaluate("c=>Array.from(c.getContext('2d').getImageData(80,45,1,1).data)")==[142,228,227,255]
+              page.locator('#game').screenshot(path=str(out/'solid-tile-offline.png'))
               assert not errors,errors
               assert not requests,requests
               b.close()
-          (out/'report.json').write_text(json.dumps({'offline_previews':18,'custom_tiles':True,'tile_layers':True,'fire_layer':True,'iso_editor':True,'keyboard_win':True,'editor_download':True,'external_requests':0,'page_errors':0},indent=2))
+          (out/'report.json').write_text(json.dumps({'offline_previews':19,'solid_tiles':True,'custom_tiles':True,'tile_layers':True,'fire_layer':True,'iso_editor':True,'keyboard_win':True,'editor_download':True,'external_requests':0,'page_errors':0},indent=2))
           PY
       - uses: actions/upload-artifact@v4
         if: always()
