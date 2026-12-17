@@ -7,7 +7,12 @@ const entries={
  'minecraft:dirt':{recipe:'RefSoil',label:'Terra',code:'Dirt'},
  'minecraft:gravel':{recipe:'StudioGravel',label:'Cascalho',code:'Gravel'},
  'minecraft:oak_planks':{recipe:'RefWood',label:'Tábuas (aproximação de carvalho)',code:'Oak'},
- 'minecraft:acacia_planks':{recipe:'Planks011',label:'Tábuas (aproximação de acácia)',code:'Acacia'}
+ 'minecraft:acacia_planks':{recipe:'Planks011',label:'Tábuas (aproximação de acácia)',code:'Acacia'},
+ 'minecraft:clay':{recipe:'StudioClayDry',label:'Argila seca',code:'ClayDry'},
+ 'studio:clay_wet':{recipe:'StudioClayWet',label:'Argila molhada',code:'ClayWet'},
+ 'studio:clay_fired':{recipe:'StudioClayFired',label:'Argila cozida',code:'ClayFired'},
+ 'minecraft:sand':{recipe:'StudioSand',label:'Areia granular',code:'Sand'},
+ 'minecraft:snow_block':{recipe:'StudioSnow',label:'Neve granular opaca',code:'Snow'}
 };
 const sampling=[16,32,64,96,128,192,256,320,384,512],colors=[6,10,16,24,40,64,96,128,192,256];
 const clamp=x=>Math.max(0,Math.min(255,Math.round(x)));

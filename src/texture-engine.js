@@ -17,7 +17,8 @@ const recipes=Object.freeze({
  RefFabric:{kind:'reffabric',color:[179,174,163],seed:304},
  RefStone:{kind:'refstone',color:[145,132,107],seed:305},
  RefSoil:{kind:'refsoil',color:[123,88,55],seed:306},
- RefTile:{kind:'reftile',color:[120,151,176],seed:307}
+ RefTile:{kind:'reftile',color:[120,151,176],seed:307},
+ StudioClayDry:{kind:'claydry',color:[166,112,76],seed:410},StudioClayWet:{kind:'claywet',color:[109,68,43],seed:410},StudioClayFired:{kind:'clayfired',color:[174,82,49],seed:410},StudioSand:{kind:'sand',color:[202,178,127],seed:411},StudioSnow:{kind:'snow',color:[223,232,240],seed:412}
 });
 const defaults=Object.freeze({stone:'Rock030',wood:'Planks011',metal:'PaintedMetal015',fabric:'Fabric001',ground:'Ground037'});
 const channels=Object.freeze(['albedo','normal','roughness','metallic','ao','height']);
@@ -41,6 +42,22 @@ function materialAt(id,u,v,seedOffset=0,pre=null){const q=Object.hasOwn(recipes,
  else if(q.kind==='wood'){const x=(u*5)%1,dist=Math.min(x,1-x),edge=smooth(clamp((dist-.016)/.045)),g=pre?pre[4]:noise(u,v,90,5,seed+53),w=.5+.5*Math.sin(2*Math.PI*(u*45+n*.8+m*.15)),board=hash(Math.floor(u*5),0,seed);height=mix(.18,.54+.10*g+.05*w+.035*f,edge);shade=.76+.28*board+.17*g+.06*w;shade*=mix(.42,1,edge);rough=.68+.18*g;ao=mix(.52,.96,edge);}
  else if(q.kind==='metal'){const rust=smooth(clamp((n*.65+m*.35-.51)*5));color=q.color.map((c,i)=>mix(c,[141,72,37][i],rust));height=.45+.08*(f-.5)+rust*.12*(m+.2);rough=mix(.27,.86,rust);metal=mix(.76,.02,rust);ao=.98-.22*rust;shade=.94+.12*f;}
  else if(q.kind==='fabric'){const warp=.5+.5*Math.cos(2*Math.PI*u*64),weft=.5+.5*Math.cos(2*Math.PI*v*64),parity=(Math.floor(u*64)+Math.floor(v*64))%2;const weave=parity?Math.max(warp*.7,weft):Math.max(warp,weft*.7);height=.4+.17*weave+.03*(f-.5);shade=.78+.27*weave+.1*(n-.5);rough=.91;ao=.79+.18*weave;}
+ else if(['claydry','claywet','clayfired'].includes(q.kind)){
+  // Periodic cellular cracks share the substrate across moisture/firing states.
+  const cells=8,x=u*cells+.18*(n-.5),y=v*cells+.18*(m-.5),ix=Math.floor(x),iy=Math.floor(y),wrap=k=>((k%cells)+cells)%cells;
+  let near=10,next=10;
+  for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const a=ix+i,b=iy+j,dx=x-a-.15-.7*hash(wrap(a),wrap(b),seed+71),dy=y-b-.15-.7*hash(wrap(a),wrap(b),seed+72),d=Math.hypot(dx,dy);if(d<near){next=near;near=d;}else if(d<next)next=d;}
+  const wet=q.kind==='claywet',fired=q.kind==='clayfired',width=wet?.015:fired?.035:.095,crack=1-smooth(clamp((next-near)/width)),pore=smooth(clamp((grain-.69)*4));
+  const fine=wet?.035:fired?.075:.11,depth=wet?.018:fired?.045:.20;
+  height=.54+.08*(m-.5)+fine*(f-.5)+.035*(grain-.5)-depth*crack-(wet?.005:.035)*pore;
+  rough=wet?.24+.15*m:fired?.65+.15*f:.86+.11*f;ao=clamp(.99-(wet?.025:fired?.10:.35)*crack-.045*pore);
+  shade=(.85+.20*n+.10*m+.09*f+.06*grain)*(1-(wet?.04:fired?.14:.42)*crack)*(1-(wet?.02:.08)*pore);
+ }
+ else if(q.kind==='sand'||q.kind==='snow'){
+  const snow=q.kind==='snow',grainCell=hash(Math.floor(u*128),Math.floor(v*128),seed+55),ripple=.5+.5*Math.sin(2*Math.PI*(v*5+.20*n)),pore=smooth(clamp((grain-.70)*4));
+  height=.49+(snow?.11:.07)*(m-.5)+(snow?.07:.16)*(ripple-.5)+.10*(f-.5)+.05*(grainCell-.5);
+  rough=snow?.74+.20*f:.90+.09*f;ao=.90+.09*m;shade=(snow?.96:.82)+(snow?.06:.20)*n+.08*(f-.5)+.06*(grainCell-.5)-.035*pore;
+ }
  else if(q.kind==='ground'){const moss=smooth(clamp((n*.7+m*.3-.45)*4));color=[mix(116,71,moss),mix(99,109,moss),mix(79,51,moss)];height=.4+.22*m+.1*f+.08*grain;rough=.92;ao=.77+.17*m;}
  else if(q.kind==='oldwood'){const t=(v*6)%1,dist=Math.min(t,1-t),edge=smooth(clamp((dist-.012)/.035)),g=.5+.5*Math.sin(2*Math.PI*(v*51+.85*n+.2*m)),board=.85+.23*hash(0,Math.floor(v*6),seed);height=mix(.12,.55+.10*g+.09*m+.07*f,edge);shade=board*(.70+.24*g+.18*m+.13*grain)*mix(.48,1,edge);rough=.73+.18*m;ao=mix(.52,.95,edge);}
  else if(q.kind==='concrete'){const t=(v*3)%1,edge=smooth(clamp((Math.min(t,1-t)-.008)/.025));height=mix(.25,.52+.08*m+.10*f+.06*grain,edge);shade=(.79+.24*n+.17*f+.13*grain)*mix(.68,1,edge);rough=.88+.10*f;ao=mix(.67,.95,edge);}

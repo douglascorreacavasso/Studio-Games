@@ -21,10 +21,10 @@ with sync_playwright() as p:
     page.locator('[data-tab="quality"]').click()
     page.get_by_label('Pacote de texturas de referência').set_input_files(pack)
     page.get_by_role('button',name='Importar pacote de texturas V15',exact=True).click()
-    page.get_by_text('1 materiais importados e persistidos',exact=False).wait_for(timeout=90000)
+    page.locator('#controls').get_by_text('1 materiais importados e persistidos',exact=False).wait_for(timeout=90000)
     page.reload()
     page.locator('[data-tab="quality"]').click()
-    page.get_by_text('1 materiais armazenados neste perfil.',exact=True).wait_for(timeout=90000)
+    page.locator('#controls').get_by_text('1 materiais armazenados neste perfil.',exact=True).wait_for(timeout=90000)
     result=page.evaluate("""async id=>{
       const record=await SGMaterialLibrary.get(id);
       const pack=await SGMaterialLibrary.exportPack([id]);
@@ -37,6 +37,7 @@ with sync_playwright() as p:
     page.get_by_role('button',name='Carregar da biblioteca local',exact=True).click()
     page.locator('#pbrLoadStatus[data-state="ready"]').wait_for(timeout=90000)
     page.get_by_role('button',name='Aplicar material',exact=True).click()
+    assert page.get_by_label('Biblioteca PBR').input_value()==material_id
     page.screenshot(path=str(folder/'N10-applied-WebGL.png'))
     assert not errors,errors
     browser.close()
