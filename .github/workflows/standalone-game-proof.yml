@@ -119,8 +119,8 @@ jobs:
               custom.write_bytes(Path(d.value.path()).read_bytes())
               page.goto(custom.resolve().as_uri())
               page.locator('#status').filter(has_text='PRÉVIA').wait_for()
-              pixel=page.locator('#game').evaluate("c=>Array.from(c.getContext('2d').getImageData(161,161,1,1).data)")
-              assert pixel[0]>100 and pixel[1]<100,pixel
+              pixel=page.locator('#game').evaluate("c=>Array.from(c.getContext('2d').getImageData(165,164,1,1).data)")
+              assert pixel==[135,70,52,255],pixel
               page.locator('#game').screenshot(path=str(out/'tile-layer-offline.png'))
               assert not errors,errors
               assert not requests,requests
