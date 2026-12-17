@@ -6,6 +6,8 @@ on:
       - '.github/workflows/standalone-game-proof.yml'
       - 'src/templates*.js'
       - 'modelos.html'
+      - 'src/fire-study.js'
+      - 'tests/template-effects.test.cjs'
 permissions:
   contents: read
 jobs:
@@ -79,10 +81,24 @@ jobs:
               page.goto(custom.resolve().as_uri())
               page.locator('#status').filter(has_text='PRÉVIA').wait_for()
               page.locator('#game').screenshot(path=str(out/'iso-custom.png'))
+              page.goto((Path.cwd()/'modelos.html').as_uri())
+              page.locator('[data-template="platform"]').click()
+              page.locator('#addEffect').click()
+              assert '1/8' in page.locator('#effectsStatus').inner_text()
+              page.locator('#game').screenshot(path=str(out/'fire-layer-editor.png'))
+              with page.expect_download() as d:page.locator('#exportGame').click()
+              custom=out/'platform-fire.html'
+              custom.write_bytes(Path(d.value.path()).read_bytes())
+              page.goto(custom.resolve().as_uri())
+              page.locator('#status').filter(has_text='PRÉVIA').wait_for()
+              page.locator('#game').screenshot(path=str(out/'fire-layer-offline.png'))
+              page.locator('#play').click()
+              page.wait_for_timeout(400)
+              page.locator('#game').screenshot(path=str(out/'fire-layer-animated.png'))
               assert not errors,errors
               assert not requests,requests
               b.close()
-          (out/'report.json').write_text(json.dumps({'offline_previews':15,'iso_editor':True,'keyboard_win':True,'editor_download':True,'external_requests':0,'page_errors':0},indent=2))
+          (out/'report.json').write_text(json.dumps({'offline_previews':16,'fire_layer':True,'iso_editor':True,'keyboard_win':True,'editor_download':True,'external_requests':0,'page_errors':0},indent=2))
           PY
       - uses: actions/upload-artifact@v4
         if: always()
