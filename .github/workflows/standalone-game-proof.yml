@@ -11,6 +11,7 @@ on:
       - 'tests/template-tiles.test.cjs'
       - 'tests/template-tile-assets.test.cjs'
       - 'tests/template-solid-tiles.test.cjs'
+      - 'tests/template-sprites.test.cjs'
       - 'src/tile-material-bridge.js'
       - 'tests/tile-material-bridge.test.cjs'
 permissions:
@@ -208,10 +209,36 @@ jobs:
               page.locator('#status').filter(has_text='PRÉVIA').wait_for()
               assert page.locator('#game').evaluate("c=>Array.from(c.getContext('2d').getImageData(129,97,1,1).data)")==[64,123,201,255]
               page.locator('#game').screenshot(path=str(out/'pbr-tiles-offline.png'))
+              page.goto((Path.cwd()/'modelos.html').as_uri())
+              page.locator('[data-template="maze"]').click()
+              sprite_row=bytes([221,42,56,255])*32+bytes([71,205,92,255])*32
+              sprite_png=b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',64,32,8,6,0,0,0))+chunk(b'IDAT',zlib.compress((b'\0'+sprite_row)*32))+chunk(b'IEND',b'')
+              page.locator('#spriteFile').set_input_files({'name':'sprite.png','mimeType':'image/png','buffer':sprite_png})
+              page.locator('#spriteImport').click()
+              page.locator('#spriteStatus').filter(has_text='idle incorporada').wait_for()
+              page.locator('#spriteState').select_option('walk')
+              page.locator('#spriteCol').fill('1')
+              page.locator('#spriteImport').click()
+              page.locator('#spriteStatus').filter(has_text='walk incorporada').wait_for()
+              with page.expect_download() as d:page.locator('#exportGame').click()
+              custom=out/'maze-sprite.html'
+              custom.write_bytes(Path(d.value.path()).read_bytes())
+              page.goto(custom.resolve().as_uri())
+              page.locator('#status').filter(has_text='PRÉVIA').wait_for()
+              assert page.locator('#game').evaluate("c=>Array.from(c.getContext('2d').getImageData(45,50,1,1).data)")==[221,42,56,255]
+              page.locator('#game').screenshot(path=str(out/'sprite-idle-offline.png'))
+              page.locator('#play').click()
+              page.keyboard.down('ArrowRight')
+              try:
+                  page.wait_for_timeout(220)
+                  pixels=page.locator('#game').evaluate("c=>{const a=c.getContext('2d').getImageData(35,40,150,20).data;let n=0;for(let i=0;i<a.length;i+=4)if(a[i]===71&&a[i+1]===205&&a[i+2]===92)n++;return n;}")
+                  assert pixels>0,pixels
+                  page.locator('#game').screenshot(path=str(out/'sprite-walk-offline.png'))
+              finally:page.keyboard.up('ArrowRight')
               assert not errors,errors
               assert not requests,requests
               b.close()
-          (out/'report.json').write_text(json.dumps({'offline_previews':20,'material_bridge':True,'solid_tiles':True,'custom_tiles':True,'tile_layers':True,'fire_layer':True,'iso_editor':True,'keyboard_win':True,'editor_download':True,'external_requests':0,'page_errors':0},indent=2))
+          (out/'report.json').write_text(json.dumps({'offline_previews':21,'player_sprites':True,'material_bridge':True,'solid_tiles':True,'custom_tiles':True,'tile_layers':True,'fire_layer':True,'iso_editor':True,'keyboard_win':True,'editor_download':True,'external_requests':0,'page_errors':0},indent=2))
           PY
       - uses: actions/upload-artifact@v4
         if: always()
