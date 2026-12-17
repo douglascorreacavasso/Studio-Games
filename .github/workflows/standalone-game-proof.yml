@@ -16,6 +16,8 @@ on:
       - 'tests/pixel-editor.test.cjs'
       - 'tests/template-npcs.test.cjs'
       - 'tests/template-npc-advanced.test.cjs'
+      - 'tests/template-npc-astar.test.cjs'
+      - 'tests/template-npc-choices.test.cjs'
       - 'src/tile-material-bridge.js'
       - 'tests/tile-material-bridge.test.cjs'
 permissions:
@@ -325,13 +327,57 @@ jobs:
               page.keyboard.down('ArrowUp')
               try:page.wait_for_timeout(600)
               finally:page.keyboard.up('ArrowUp')
-              page.keyboard.press('Space')
+              # Input is sampled at 120 Hz; instantaneous press may vanish between ticks.
+              page.keyboard.down('Space')
+              try:page.wait_for_timeout(150)
+              finally:page.keyboard.up('Space')
               page.locator('#score').filter(has_text='bônus 10').wait_for(timeout=3000)
               page.locator('#game').screenshot(path=str(out/'npc-dialogue-reward-offline.png'))
+              page.goto((Path.cwd()/'modelos.html').as_uri())
+              page.locator('[data-template="quest"]').click()
+              page.locator('#npcChoiceMode').check()
+              page.locator('#npcGraphAdd').click()
+              page.locator('#npcGraphAdd').click()
+              assert page.locator('#npcGraph fieldset').count()==2
+              page.locator('#npcGraph fieldset').nth(0).get_by_label('Concluir NPC').uncheck()
+              page.locator('#npcGraph fieldset').nth(1).get_by_label('Itens exigidos (JSON)').fill('{"chave":1}')
+              page.locator('#npcGraph fieldset').nth(1).get_by_label('Itens exigidos (JSON)').press('Tab')
+              page.locator('#npcGraph fieldset').nth(1).get_by_label('Itens concedidos (JSON)').fill('{"gema":2}')
+              page.locator('#npcGraph fieldset').nth(1).get_by_label('Itens concedidos (JSON)').press('Tab')
+              page.locator('#npcGraph fieldset').nth(1).get_by_label('Bônus').fill('15')
+              page.locator('#npcGraph fieldset').nth(1).get_by_label('Bônus').press('Tab')
+              page.locator('#npcApply').click()
+              page.locator('#npcBag').fill('{"chave":1}')
+              page.locator('#npcBagApply').click()
+              # Use authored map placement, not a runtime-state injection.
+              authored=json.loads(page.locator('#json').input_value())
+              authored['layout']=page.evaluate('SGTemplates.layout(JSON.parse(document.getElementById("json").value))')
+              authored['layout']['player']={'x':185,'y':105,'w':20,'h':20}
+              authored['npcs'][0]['route']={'speed':60,'wait':1,'points':[[300,100]],'navigation':'astar'}
+              authored['tiles']=[{'layer':'solid','kind':'brick','col':8,'row':3}]
+              page.locator('#json').fill(json.dumps(authored))
+              page.locator('#applyJson').click()
+              assert '1/4' in page.locator('#npcStatus').inner_text()
+              page.locator('#npcGraph').screenshot(path=str(out/'dialogue-graph.png'))
+              with page.expect_download() as d:page.locator('#exportGame').click()
+              custom=out/'quest-choices.html'
+              custom.write_bytes(Path(d.value.path()).read_bytes())
+              page.goto(custom.resolve().as_uri())
+              page.locator('#status').filter(has_text='PRÉVIA').wait_for()
+              page.locator('#play').click()
+              page.keyboard.down('Space')
+              page.wait_for_timeout(120)
+              page.keyboard.up('Space')
+              page.locator('#game').screenshot(path=str(out/'npc-choice-offline.png'))
+              page.keyboard.down('2')
+              page.wait_for_timeout(120)
+              page.keyboard.up('2')
+              page.locator('#score').filter(has_text='bônus 15').wait_for(timeout=3000)
+              page.locator('#game').screenshot(path=str(out/'npc-item-reward.png'))
               assert not errors,errors
               assert not requests,requests
               b.close()
-          (out/'report.json').write_text(json.dumps({'offline_previews':24,'npc_advanced':True,'npc_chain':True,'pixel_editor':True,'player_sprites':True,'material_bridge':True,'solid_tiles':True,'custom_tiles':True,'tile_layers':True,'fire_layer':True,'iso_editor':True,'keyboard_win':True,'editor_download':True,'external_requests':0,'page_errors':0},indent=2))
+          (out/'report.json').write_text(json.dumps({'offline_previews':25,'npc_choices':True,'npc_advanced':True,'npc_chain':True,'pixel_editor':True,'player_sprites':True,'material_bridge':True,'solid_tiles':True,'custom_tiles':True,'tile_layers':True,'fire_layer':True,'iso_editor':True,'keyboard_win':True,'editor_download':True,'external_requests':0,'page_errors':0},indent=2))
           PY
       - uses: actions/upload-artifact@v4
         if: always()
