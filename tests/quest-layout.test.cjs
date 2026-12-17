@@ -1,0 +1,13 @@
+const test=require('node:test'),assert=require('node:assert/strict'),T=require('../src/templates.js');
+const box=(x,y,w=20,h=20)=>({x,y,w,h});
+function custom(){const p=T.template('quest');p.layout={player:box(40,200),guard:box(80,200),items:[box(160,200),box(240,200)],solids:[],goal:box(360,200,30,30)};return T.validate(p);}
+function run(s,n,input={}){for(let i=0;i<n;i++)T.tick(s,input);}
+function go(s,target){for(let i=0;i<1500&&Math.abs(s.player.x-target)>1.6;i++)T.tick(s,s.player.x<target?{right:true}:{left:true});assert.ok(Math.abs(s.player.x-target)<=1.6);}
+function action(s){T.tick(s,{});T.tick(s,{action:true});}
+test('default quest map round trips without changes',()=>{const p=T.template('quest'),l=T.layout(p);assert.deepEqual(l.guard,box(135,215,30,30));assert.equal(l.items.length,1);assert.deepEqual(T.layout({...p,layout:l}),l);assert.equal(p.layout,undefined);});
+test('custom quest uses copied geometry and supports all seals',()=>{const p=custom(),s=T.create(p);assert.deepEqual(s.guard,p.layout.guard);s.guard.x=99;assert.equal(p.layout.guard.x,80);assert.equal(s.items.length,2);});
+test('quest can be completed with normal movement and two seals',()=>{const s=T.create(custom());action(s);assert.equal(s.quest,'collect');go(s,160);assert.equal(s.inventory.length,1);assert.equal(s.quest,'collect');go(s,80);action(s);assert.equal(s.quest,'collect');go(s,240);assert.equal(s.quest,'return');assert.equal(s.inventory.length,2);go(s,360);assert.equal(s.status,'playing');go(s,80);action(s);assert.equal(s.quest,'complete');assert.equal(s.inventory.length,0);assert.equal(s.score,2);run(s,250,{right:true});assert.equal(s.status,'won');});
+test('quest rejects overlaps and missing mandatory objects',()=>{for(const mutate of [l=>delete l.guard,l=>l.guard=l.player,l=>l.items=[],l=>l.solids=[l.guard],l=>l.goal=l.items[0],l=>l.guard.x=-1]){const p=custom();mutate(p.layout);assert.throws(()=>T.validate(p));}});
+test('quest limits seal count and rejects guard on other families',()=>{const p=custom();p.layout.items=Array.from({length:13},(_,i)=>box(20+i*40,100));assert.throws(()=>T.validate(p));const q=T.template('maze');q.layout=T.layout(q);q.layout.guard=box(50,200);assert.throws(()=>T.validate(q));});
+test('restarting a quest restores all seals and inventory',()=>{const s=T.create(custom());action(s);go(s,160);assert.equal(s.items.length,1);const fresh=T.create(s.project);assert.equal(fresh.quest,'offer');assert.equal(fresh.items.length,2);assert.equal(fresh.inventory.length,0);});
+test('export runtime handles custom quest layout',()=>{const g={};new Function('globalThis',T.runtimeSource())(g);const s=g.SGTemplates.create(JSON.parse(JSON.stringify(custom())));assert.equal(s.items.length,2);assert.equal(s.guard.x,80);});

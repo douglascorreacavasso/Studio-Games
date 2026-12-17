@@ -1,0 +1,5 @@
+# Studio Games V3 — mapa autoral de RPG
+
+O editor de mapa existente passa a aceitar o modelo O selo do guardião. Posicione jogador, guardião, obstáculos, saída e 1–12 selos; o guardião é obrigatório. A missão exige conversar, recolher todos os selos, retornar e entrar na saída. Projetos antigos de RPG mantêm o mapa original e um único selo. A autoria usa histórico e JSON schema /1; a exportação offline usa o mesmo runtime. Não há NPCs múltiplos, cadeia de missões nem prova de acessibilidade para qualquer mapa criado. Sete testes direcionados passaram em JavaScript nesta sessão, incluindo partida com entradas reais e dois selos. Testes Node adicionados; CI integral e homologação visual desta revisão pendentes. A primeira asserção de movimento foi ajustada porque a vitória interrompe o movimento antes do centro do portal.
+
+Regressão anterior: núcleo 49942639931, plataforma 49942639788 e regras compostas 49942639766 aprovados. Prova offline 49942639768 falhou porque Playwright avaliou string sob CSP sem unsafe-eval. Substituída espera por localizador de texto; CSP preservada. Nova prova ainda precisa executar.
