@@ -1,0 +1,10 @@
+const test=require('node:test'),assert=require('node:assert/strict'),T=require('../src/templates.js');
+const box=(x,y,w=22,h=22)=>({x,y,w,h});
+function custom(){const p=T.template('race');p.layout={player:box(40,200),solids:[],items:[],goal:null,checkpoints:[box(220,190,40,45),box(120,190,40,45),box(40,200,35,35)]};return T.validate(p);}
+function ticks(s,n,input={}){for(let i=0;i<n;i++)T.tick(s,input);}
+test('legacy circuit can enter editor unchanged',()=>{const p=T.template('race'),l=T.layout(p);assert.equal(l.checkpoints.length,5);assert.deepEqual(T.layout({...p,layout:l}),l);assert.equal(p.layout,undefined);});
+test('out of order checkpoints do not score and all three are required',()=>{const s=T.create(custom());ticks(s,100,{right:true});assert.equal(s.next,0);ticks(s,100,{right:true});assert.equal(s.next,1);ticks(s,600,{left:true});assert.equal(s.status,'won');assert.equal(s.next,3);assert.equal(s.score,3);});
+test('custom circuits stay inside the world without outer walls',()=>{const p=custom();p.layout.checkpoints=[box(220,70),box(120,70)];const s=T.create(p);ticks(s,600,{left:true});assert.equal(s.player.x,0);assert.equal(s.vx,0);ticks(s,600,{up:true});assert.equal(s.player.y,0);assert.equal(s.vy,0);});
+test('reject missing checkpoints, overlaps, and illegal spawn checkpoints',()=>{for(const mutate of [l=>delete l.checkpoints,l=>l.checkpoints.length=1,l=>l.checkpoints[1]=l.checkpoints[0],l=>l.solids=[l.checkpoints[0]],l=>l.checkpoints[0]=l.player,l=>l.items=[box(400,200)],l=>l.checkpoints[0].x=-1]){const p=custom();mutate(p.layout);assert.throws(()=>T.validate(p));}});
+test('checkpoint order is authorial and restart preserves it',()=>{const p=custom(),c=p.layout.checkpoints;[c[0],c[1]]=[c[1],c[0]];const s=T.create(p);ticks(s,90,{right:true});assert.equal(s.next,1);const fresh=T.create(s.project);assert.equal(fresh.next,0);assert.deepEqual(fresh.checkpoints,c);});
+test('offline runtime shares custom circuit',()=>{const g={};new Function('globalThis',T.runtimeSource())(g);const s=g.SGTemplates.create(custom());assert.equal(s.checkpoints.length,3);assert.equal(s.checkpoints[0].x,220);});
