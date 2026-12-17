@@ -245,8 +245,8 @@ jobs:
               page.locator('#pixelCanvas').click()
               page.locator('#pixelApply').click()
               assert 'Quadro aplicado' in page.locator('#pixelStatus').inner_text()
-              page.locator('#pixelIndex').select_option('1')
-              assert page.locator('#pixelIndex').input_value()=='1'
+              page.locator('#pixelIndex').select_option('frame-1')
+              assert page.locator('#pixelIndex').input_value()=='frame-1'
               page.locator('#pixelStatus').filter(has_text='Rascunho transparente').wait_for()
               page.locator('#pixelColor').fill('#35bc8a')
               page.locator('#pixelCanvas').click()
@@ -257,7 +257,22 @@ jobs:
               assert '1 quadros' in page.locator('#spriteList').inner_text()
               page.locator('#redoProject').click()
               assert '2 quadros' in page.locator('#spriteList').inner_text()
+              page.locator('#pixelIndex').select_option('frame-0')
+              assert page.locator('#pixelCanvas').evaluate("c=>Array.from(c.getContext('2d').getImageData(0,0,1,1).data)")==[220,40,70,255]
+              page.locator('#pixelIndex').select_option('frame-1')
+              assert page.locator('#pixelCanvas').evaluate("c=>Array.from(c.getContext('2d').getImageData(0,0,1,1).data)")==[53,188,138,255]
+              page.locator('#pixelTool').select_option('pen')
+              page.locator('#pixelColor').fill('#2255aa')
+              page.locator('#pixelCanvas').click(position={'x':5,'y':5})
+              page.locator('#pixelApply').click()
+              page.locator('#pixelIndex').select_option('frame-0')
+              page.locator('#pixelIndex').select_option('frame-1')
+              assert page.locator('#pixelCanvas').evaluate("c=>Array.from(c.getContext('2d').getImageData(0,0,1,1).data)")==[34,85,170,255]
               page.locator('#pixelCanvas').screenshot(path=str(out/'pixel-editor.png'))
+              with page.expect_download() as d:page.locator('#save').click()
+              authored=json.loads(Path(d.value.path()).read_text())
+              frames=authored['playerSprite']['clips']['idle']['frames']
+              assert len(frames)==2 and frames[0].startswith('dc2846ff') and frames[1].startswith('2255aaff'),[v[:8] for v in frames]
               with page.expect_download() as d:page.locator('#exportGame').click()
               custom=out/'maze-drawn-sprite.html'
               custom.write_bytes(Path(d.value.path()).read_bytes())
