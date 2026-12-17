@@ -1,0 +1,60 @@
+{
+  "schema": "studio.games.voxel-candidates/1",
+  "status": "source_page_verified_not_downloaded",
+  "candidates": [
+    {
+      "block": "minecraft:oak_planks",
+      "provider": "Poly Haven",
+      "asset": "oak_wood_planks",
+      "url": "https://polyhaven.com/a/oak_wood_planks",
+      "license": "CC0",
+      "status": "candidate",
+      "note": "Comparar escala e face antes de aprovar."
+    },
+    {
+      "block": "minecraft:cobblestone",
+      "provider": "Poly Haven",
+      "asset": "cobblestone_floor_001",
+      "url": "https://polyhaven.com/a/cobblestone_floor_001",
+      "license": "CC0",
+      "status": "candidate",
+      "note": "Comparar escala e face antes de aprovar."
+    },
+    {
+      "block": "minecraft:dirt",
+      "provider": "Poly Haven",
+      "asset": "park_dirt",
+      "url": "https://polyhaven.com/a/park_dirt",
+      "license": "CC0",
+      "status": "candidate",
+      "note": "Comparar escala e face antes de aprovar."
+    },
+    {
+      "block": "minecraft:gravel",
+      "provider": "Poly Haven",
+      "asset": "gravel_ground_01",
+      "url": "https://polyhaven.com/a/gravel_ground_01",
+      "license": "CC0",
+      "status": "candidate",
+      "note": "Comparar escala e face antes de aprovar."
+    },
+    {
+      "block": "minecraft:acacia_log",
+      "provider": "Poly Haven",
+      "asset": "bark_brown_02",
+      "url": "https://polyhaven.com/a/bark_brown_02",
+      "license": "CC0",
+      "status": "candidate",
+      "note": "Espécie não confirmada; apenas equivalente visual."
+    },
+    {
+      "block": "minecraft:acacia_planks",
+      "provider": "Poly Haven",
+      "asset": "wood_planks",
+      "url": "https://polyhaven.com/a/wood_planks",
+      "license": "CC0",
+      "status": "candidate",
+      "note": "Espécie não confirmada; apenas equivalente visual."
+    }
+  ]
+}
