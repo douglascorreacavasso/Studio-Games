@@ -1,0 +1,5 @@
+# Studio Games V3 — terreno isométrico autoral
+
+Editor de 25 células (5×5) com quatro alturas (0–3), início, cristal e saída distintos. O mapa é aplicado em uma transação, com histórico do projeto e rejeição de percursos geometricamente bloqueados. A busca em largura considera os mesmos movimentos cardinais e diferença máxima de altura do runtime; informa quantidade mínima de passos via cristal. Não é garantia de vitória com tempo ou regras personalizadas. O JSON opcional terrain preserva schema /1 e o mapa anterior quando ausente. A saída visual acompanha sua posição autoral. A exportação HTML usa o runtime compartilhado. Sem tiles de imagem, terreno arbitrário, múltiplos cristais ou editor 3D de terreno. Oito testes direcionados aprovados diretamente na sessão JS; nova prova Chromium verifica autoria, rejeição e exportação, ainda sem resultado confirmado.
+
+Rodada anterior: núcleo 49943536379 aprovou 231/231; exportação 49943536370, comparação visual 49943536431, regras 49943536466 e plataforma 49943536375 concluíram com sucesso.

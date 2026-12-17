@@ -61,10 +61,28 @@ jobs:
               content=Path(d.value.path()).read_text()
               assert r'\"width\":2400' in content
               assert 'Exportado com Studio Games' in content
+              page.locator('[data-template="iso"]').click()
+              for i in page.locator('#terrainGrid input').all():i.fill('0')
+              page.locator('#terrain-crystal').select_option('2,0')
+              page.locator('#terrain-exit').select_option('2,2')
+              page.locator('#applyTerrain').click()
+              assert '4 movimentos' in page.locator('#terrainStatus').inner_text()
+              page.screenshot(path=str(out/'iso-editor.png'),full_page=True)
+              page.locator('[data-cell="2,0"]').fill('3')
+              page.locator('#applyTerrain').click()
+              assert 'Percurso bloqueado' in page.locator('#terrainStatus').inner_text()
+              page.locator('#resetTerrainDraft').click()
+              assert page.locator('[data-cell="2,0"]').input_value()=='0'
+              with page.expect_download() as d:page.locator('#exportGame').click()
+              custom=out/'iso-custom.html'
+              custom.write_bytes(Path(d.value.path()).read_bytes())
+              page.goto(custom.resolve().as_uri())
+              page.locator('#status').filter(has_text='PRÉVIA').wait_for()
+              page.locator('#game').screenshot(path=str(out/'iso-custom.png'))
               assert not errors,errors
               assert not requests,requests
               b.close()
-          (out/'report.json').write_text(json.dumps({'offline_previews':14,'keyboard_win':True,'editor_download':True,'external_requests':0,'page_errors':0},indent=2))
+          (out/'report.json').write_text(json.dumps({'offline_previews':15,'iso_editor':True,'keyboard_win':True,'editor_download':True,'external_requests':0,'page_errors':0},indent=2))
           PY
       - uses: actions/upload-artifact@v4
         if: always()
