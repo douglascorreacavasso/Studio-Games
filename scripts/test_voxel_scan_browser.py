@@ -1,7 +1,7 @@
 """Use the real library in Chromium to import the generated 2K pack, reopen and export."""
 import json, sys
 from pathlib import Path
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, expect
 
 root=Path(sys.argv[1]).resolve()
 repo=Path(__file__).resolve().parents[1]
@@ -37,7 +37,17 @@ with sync_playwright() as p:
     page.get_by_role('button',name='Carregar da biblioteca local',exact=True).click()
     page.locator('#pbrLoadStatus[data-state="ready"]').wait_for(timeout=90000)
     page.get_by_role('button',name='Aplicar material',exact=True).click()
-    assert page.get_by_label('Biblioteca PBR').input_value()==material_id
+    expect(page.get_by_label('Biblioteca PBR')).to_have_value(material_id,timeout=10000)
+    with page.expect_download() as d:
+        page.locator('#save').click()
+    authored=json.loads(Path(d.value.path()).read_text(encoding='utf-8'))
+    def has_applied(obj):
+        if isinstance(obj,dict):
+            if isinstance(obj.get('surface'),dict) and obj['surface'].get('asset')==material_id: return True
+            return any(has_applied(v) for v in obj.values())
+        if isinstance(obj,list): return any(has_applied(v) for v in obj)
+        return False
+    assert has_applied(authored),'material missing from exported project'
     page.screenshot(path=str(folder/'N10-applied-WebGL.png'))
     assert not errors,errors
     browser.close()
