@@ -12,6 +12,8 @@ on:
       - 'tests/template-tile-assets.test.cjs'
       - 'tests/template-solid-tiles.test.cjs'
       - 'tests/template-sprites.test.cjs'
+      - 'src/pixel-editor.js'
+      - 'tests/pixel-editor.test.cjs'
       - 'src/tile-material-bridge.js'
       - 'tests/tile-material-bridge.test.cjs'
 permissions:
@@ -235,10 +237,34 @@ jobs:
                   assert pixels>0,pixels
                   page.locator('#game').screenshot(path=str(out/'sprite-walk-offline.png'))
               finally:page.keyboard.up('ArrowRight')
+              page.goto((Path.cwd()/'modelos.html').as_uri())
+              page.locator('[data-template="maze"]').click()
+              page.locator('#pixelTool').select_option('fill')
+              page.locator('#pixelColor').fill('#dc2846')
+              page.locator('#pixelCanvas').click()
+              page.locator('#pixelApply').click()
+              assert 'Quadro aplicado' in page.locator('#pixelStatus').inner_text()
+              page.locator('#pixelIndex').select_option('1')
+              page.locator('#pixelColor').fill('#35bc8a')
+              page.locator('#pixelCanvas').click()
+              page.locator('#pixelApply').click()
+              assert '2 quadros' in page.locator('#spriteList').inner_text()
+              page.locator('#undoProject').click()
+              assert '1 quadros' in page.locator('#spriteList').inner_text()
+              page.locator('#redoProject').click()
+              assert '2 quadros' in page.locator('#spriteList').inner_text()
+              page.locator('#pixelCanvas').screenshot(path=str(out/'pixel-editor.png'))
+              with page.expect_download() as d:page.locator('#exportGame').click()
+              custom=out/'maze-drawn-sprite.html'
+              custom.write_bytes(Path(d.value.path()).read_bytes())
+              page.goto(custom.resolve().as_uri())
+              page.locator('#status').filter(has_text='PRÉVIA').wait_for()
+              assert page.locator('#game').evaluate("c=>Array.from(c.getContext('2d').getImageData(45,50,1,1).data)")==[220,40,70,255]
+              page.locator('#game').screenshot(path=str(out/'drawn-sprite-offline.png'))
               assert not errors,errors
               assert not requests,requests
               b.close()
-          (out/'report.json').write_text(json.dumps({'offline_previews':21,'player_sprites':True,'material_bridge':True,'solid_tiles':True,'custom_tiles':True,'tile_layers':True,'fire_layer':True,'iso_editor':True,'keyboard_win':True,'editor_download':True,'external_requests':0,'page_errors':0},indent=2))
+          (out/'report.json').write_text(json.dumps({'offline_previews':22,'pixel_editor':True,'player_sprites':True,'material_bridge':True,'solid_tiles':True,'custom_tiles':True,'tile_layers':True,'fire_layer':True,'iso_editor':True,'keyboard_win':True,'editor_download':True,'external_requests':0,'page_errors':0},indent=2))
           PY
       - uses: actions/upload-artifact@v4
         if: always()

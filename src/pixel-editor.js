@@ -1,0 +1,12 @@
+(function(root){'use strict';
+const T=typeof module!=='undefined'?require('./templates.js'):root.SGTemplates;
+const valid=a=>{if(!(a instanceof Uint8Array||a instanceof Uint8ClampedArray)||a.length!==4096)throw Error('Quadro RGBA inválido');};
+const point=(x,y)=>Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&x<32&&y>=0&&y<32;
+function decode(hex){if(typeof hex!=='string'||! /^[0-9a-f]{8192}$/.test(hex))throw Error('Quadro inválido');const a=new Uint8ClampedArray(4096);for(let i=0;i<a.length;i++)a[i]=parseInt(hex.slice(i*2,i*2+2),16);return a;}
+function color(hex,alpha=255){if(typeof hex!=='string'||!/^#[0-9a-fA-F]{6}$/.test(hex)||!Number.isInteger(alpha)||alpha<0||alpha>255)throw Error('Cor inválida');return [1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)).concat(alpha);}
+function line(a,x,y,tx,ty,rgba,brush=1){valid(a);if(!point(x,y)||!point(tx,ty)||!Array.isArray(rgba)||rgba.length!==4||rgba.some(v=>!Number.isInteger(v)||v<0||v>255)||![1,2,3,4].includes(brush))throw Error('Pincel inválido');const dx=Math.abs(tx-x),dy=-Math.abs(ty-y),sx=x<tx?1:-1,sy=y<ty?1:-1;let err=dx+dy;for(;;){for(let j=y;j<Math.min(32,y+brush);j++)for(let i=x;i<Math.min(32,x+brush);i++)a.set(rgba,(j*32+i)*4);if(x===tx&&y===ty)break;const e=2*err;if(e>=dy){err+=dy;x+=sx;}if(e<=dx){err+=dx;y+=sy;}}return a;}
+function flood(a,x,y,rgba){valid(a);if(!point(x,y)||!Array.isArray(rgba)||rgba.length!==4||rgba.some(v=>!Number.isInteger(v)||v<0||v>255))throw Error('Preenchimento inválido');const target=Array.from(a.slice((y*32+x)*4,(y*32+x)*4+4));if(target.every((v,i)=>v===rgba[i]))return a;const stack=[y*32+x],seen=new Uint8Array(1024);while(stack.length){const n=stack.pop();if(seen[n])continue;seen[n]=1;if(!target.every((v,i)=>a[n*4+i]===v))continue;a.set(rgba,n*4);if(n%32>0)stack.push(n-1);if(n%32<31)stack.push(n+1);if(n>=32)stack.push(n-32);if(n<992)stack.push(n+32);}return a;}
+function mirror(a){valid(a);const b=new Uint8ClampedArray(4096);for(let y=0;y<32;y++)for(let x=0;x<32;x++)b.set(a.subarray((y*32+x)*4,(y*32+x)*4+4),(y*32+31-x)*4);return b;}
+function commit(p,state,index,fps,a){T.validate(p);valid(a);if(!T.spriteStates.includes(state)||!Number.isInteger(index)||index<0||index>3)throw Error('Quadro inválido');const frames=(p.playerSprite?.clips[state]?.frames||[]).map(decode);if(index>frames.length)throw Error('Adicione os quadros em sequência');frames[index]=a;return T.setSpriteClip(p,state,fps,frames);}
+const api={decode,color,line,flood,mirror,commit};if(typeof module!=='undefined')module.exports=api;else root.SGPixelEditor=api;
+})(globalThis);
