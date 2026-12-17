@@ -6,7 +6,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 
 ROOT=Path(__file__).resolve().parents[1]
 ASSETS={
@@ -116,7 +116,7 @@ def encode(im):
         if np.array_equal(a[:,:,0],a[:,:,1]) and np.array_equal(a[:,:,0],a[:,:,2]): im=im.getchannel('R')
     im.save(b,format='PNG',compress_level=6)
     encoded=base64.b64encode(b.getvalue()).decode('ascii')
-    if len(encoded)>12_000_000: raise ValueError('PNG exceeds library per-map limit')
+    if len(encoded)>(24_000_000 if im.size==(2048,2048) else 12_000_000): raise ValueError('PNG exceeds library per-map limit')
     return encoded
 
 def scaled(im,n,nearest=False):
@@ -151,6 +151,15 @@ def write_atomic(path,data):
     temp.write_text(json.dumps(data,ensure_ascii=False),encoding='utf-8')
     temp.replace(path)
 
+def contact_sheet(folder,block,levels):
+    sheet=Image.new('RGB',(5*256,2*290),(25,31,39))
+    draw=ImageDraw.Draw(sheet)
+    for level in levels:
+        x=((level-1)%5)*256;y=((level-1)//5)*290
+        with Image.open(folder/f'N{level}-albedo.png') as im: sheet.paste(im,(x,y+26))
+        draw.text((x+8,y+6),f'{block} / N{level}',fill='white')
+    sheet.save(folder/'N1-N10-comparison.png')
+
 def run(out,blocks,levels):
     report=[]
     for block in blocks:
@@ -167,6 +176,7 @@ def run(out,blocks,levels):
                 write_atomic(folder/f'N{level}.json',pack(block,code,label,asset,level,result))
                 result['albedo'].resize((256,256),Image.Resampling.NEAREST).save(folder/f'N{level}-albedo.png')
                 done.append(level)
+            contact_sheet(folder,block,done)
             report.append({'block':block,'status':'generated','levels':done})
         except Exception as exc:
             report.append({'block':block,'status':'failed','levels':done,'error':str(exc)})

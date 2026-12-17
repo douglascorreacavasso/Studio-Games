@@ -5,6 +5,8 @@ on:
     paths:
       - 'scripts/voxel_scan_reference.py'
       - 'scripts/test_voxel_scan_reference.py'
+      - 'scripts/validate_voxel_scan_packs.cjs'
+      - 'src/material-library.js'
       - '.github/workflows/voxel-scan-proof.yml'
 permissions:
   contents: read
@@ -18,12 +20,16 @@ jobs:
         block: [oak_planks, cobblestone, dirt, gravel]
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
       - run: pip install pillow numpy
       - run: python scripts/test_voxel_scan_reference.py
       - run: python scripts/voxel_scan_reference.py --block ${{ matrix.block }} --out evidence/voxel-scans
+      - run: node scripts/validate_voxel_scan_packs.cjs evidence/voxel-scans
       - uses: actions/upload-artifact@v4
         if: always()
         with:

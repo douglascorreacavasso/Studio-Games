@@ -61,6 +61,14 @@ class TestScan(unittest.TestCase):
             self.assertFalse(run(Path(d),['oak_planks','dirt'],[1]))
             self.assertEqual(acq.call_count,2)
             self.assertEqual([x['status'] for x in json.loads((Path(d)/'report.json').read_text())],['failed','failed'])
+    def test_high_entropy_2k_round_trip(self):
+        a=np.random.default_rng(17).integers(0,256,(2048,2048,3),dtype=np.uint8)
+        im=Image.fromarray(a)
+        data=encode(im)
+        self.assertGreater(len(data),12_000_000)
+        self.assertLessEqual(len(data),24_000_000)
+        with Image.open(io.BytesIO(base64.b64decode(data))) as back:
+            self.assertEqual(back.tobytes(),im.tobytes())
     def test_low_sources(self):
         for b in ASSETS:
             im,proof=low_image(b);self.assertEqual(im.size,(48,48));self.assertEqual(proof['license'],'CC0')
