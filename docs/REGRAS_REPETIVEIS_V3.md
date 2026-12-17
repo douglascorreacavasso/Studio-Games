@@ -1,0 +1,3 @@
+# Studio Games V3 — regras repetíveis
+
+Incremento isolado da biblioteca 1D/2D/2.5D. Regras antigas permanecem de disparo único. Mensagens e bônus podem repetir enquanto a condição estiver verdadeira, com intervalo de 1–60 segundos de simulação e 2–100 disparos totais. Derrota não pode repetir. O relógio usa 120 ticks/s; não acumula disparos perdidos. Reiniciar zera apenas a execução. O JSON mantém schema /1 e exportação HTML utiliza o runtime compartilhado. Não há scripts arbitrários nem mudança no motor 3D, materiais ou instalador. Seis verificações direcionadas executadas na sessão JavaScript; teste Node incluído para CI. Homologação Chromium e regressão integral pendentes.

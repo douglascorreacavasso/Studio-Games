@@ -1,0 +1,10 @@
+const test=require('node:test'),assert=require('node:assert/strict'),T=require('../src/templates.js');
+const rule=(extra={})=>({id:'pulse',when:'time',at:0,effect:'bonus',amount:4,message:'Pulse',...extra});
+function scene(rules){const p=T.template('platform');p.rules=rules;return T.create(p);}
+function ticks(s,n){for(let i=0;i<n;i++)T.tick(s,{});}
+test('legacy rules fire once',()=>{const s=scene([rule()]);ticks(s,360);assert.equal(s.bonus,4);assert.equal(s.ruleEvents.length,1);});
+test('bounded repeats respect simulation ticks and preserve unique fired ids',()=>{const s=scene([rule({repeat:{seconds:1,count:3}})]);ticks(s,120);assert.equal(s.bonus,4);ticks(s,1);assert.equal(s.bonus,8);ticks(s,400);assert.equal(s.bonus,12);assert.deepEqual(s.ruleEvents.map(x=>x.tick),[1,121,241]);assert.deepEqual(s.fired,['pulse']);});
+test('repeats require current condition and do not accumulate missed events',()=>{const s=scene([rule({when:'score',at:1,repeat:{seconds:1,count:3}})]);s.score=1;ticks(s,1);s.score=0;ticks(s,240);assert.equal(s.bonus,4);s.score=1;ticks(s,1);assert.equal(s.bonus,8);ticks(s,119);assert.equal(s.bonus,8);ticks(s,1);assert.equal(s.bonus,12);});
+test('restart resets rule execution state',()=>{const s=scene([rule({repeat:{seconds:1,count:2}})]);ticks(s,150);assert.equal(s.bonus,8);const t=T.create(s.project);assert.equal(t.bonus,0);ticks(t,1);assert.equal(t.bonus,4);});
+test('invalid repetition is rejected',()=>{for(const repeat of [null,[],{seconds:0,count:3},{seconds:61,count:3},{seconds:1,count:101},{seconds:1,count:1},{seconds:1.5,count:2}])assert.throws(()=>scene([rule({repeat})]));assert.throws(()=>scene([rule({effect:'lose',repeat:{seconds:1,count:2}})]));});
+test('exported runtime includes repeats',()=>{const g={};new Function('globalThis',T.runtimeSource())(g);const p=g.SGTemplates.template('platform');p.rules=[rule({repeat:{seconds:1,count:2}})];const s=g.SGTemplates.create(p);for(let i=0;i<121;i++)g.SGTemplates.tick(s,{});assert.equal(s.bonus,8);});
