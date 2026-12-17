@@ -30,7 +30,8 @@
       "oficina.html",
       "modelos.html",
       "style.css",
-      "package.json"
+      "package.json",
+      "vision-reference.html"
     ],
     "win": {
       "target": "nsis"
