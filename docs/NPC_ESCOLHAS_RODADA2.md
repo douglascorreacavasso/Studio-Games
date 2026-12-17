@@ -1,0 +1,2 @@
+# Escolhas e inventário RPG
+Modo choice opcional por NPC; sem ele mantém primeira condição válida. Espaço abre/cancela; 1–4 escolhem ramos elegíveis, com expiração 10 s. Itens genéricos iniciais ou concedidos por recompensa, condições por quantidade mínima, sem consumo, até 99 por ID. Editor de ramos em cartões conectados ao NPC, com campos sincronizados ao JSON existente; não é editor livre de grafo multinível. Quatro testes direcionados reais, CI pendente. Nenhuma textura alterada.
