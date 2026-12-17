@@ -42,6 +42,25 @@ class TestScan(unittest.TestCase):
             im,proof=checked_image(rec);self.assertEqual(im.size,(2048,2048))
             self.assertEqual(proof['sha256'],hashlib.sha256(raw).hexdigest())
             with self.assertRaises(ValueError):checked_image(dict(rec,md5='0'*32))
+    def test_provider_aliases(self):
+        rec={'url':'https://dl.polyhaven.org/a'}
+        tree={'Diffuse':{'2k':{'jpg':rec}},'Displacement':{'2K':{'PNG':rec}},'Rough':{'2048':{'png':rec}},'nor_gl':{'2k':{'png':rec}},'AO':{'2k':{'jpg':rec}}}
+        for k in ('diff','disp','rough','nor_gl','ao'): self.assertEqual(choose(tree,k),rec)
+        self.assertIsNone(choose({'nor_dx':{'2k':{'png':rec}}},'nor_gl'))
+        self.assertIsNone(choose({'Diffuse':{'1k':{'jpg':rec}}},'diff'))
+    def test_uint16_height_scaling(self):
+        a=np.full((2048,2048),32768,dtype=np.uint16)
+        b=io.BytesIO();Image.fromarray(a).save(b,format='PNG');raw=b.getvalue()
+        rec={'url':'https://dl.polyhaven.org/x','md5':hashlib.md5(raw).hexdigest(),'size':len(raw)}
+        with patch('voxel_scan_reference.fetch',return_value=raw):
+            im,_=checked_image(rec);self.assertEqual(im.getpixel((0,0)),(128,128,128))
+    def test_failure_does_not_abort_other_blocks(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as d, patch('voxel_scan_reference.acquire',side_effect=[ValueError('missing'),ValueError('second')]) as acq, patch('voxel_scan_reference.time.sleep'):
+            self.assertFalse(run(Path(d),['oak_planks','dirt'],[1]))
+            self.assertEqual(acq.call_count,2)
+            self.assertEqual([x['status'] for x in json.loads((Path(d)/'report.json').read_text())],['failed','failed'])
     def test_low_sources(self):
         for b in ASSETS:
             im,proof=low_image(b);self.assertEqual(im.size,(48,48));self.assertEqual(proof['license'],'CC0')

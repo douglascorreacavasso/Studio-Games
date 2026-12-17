@@ -34,11 +34,29 @@ def fetch(url,cap=CAP):
     if len(data)>cap: raise ValueError('file too large')
     return data
 
+ALIASES={
+    'diff': ('diff','diffuse','albedo','basecolor','base_color'),
+    'nor_gl': ('nor_gl','normal_gl','normal_opengl','normal (gl)'),
+    'rough': ('rough','roughness'),
+    'disp': ('disp','displacement','height'),
+    'ao': ('ao','ambient_occlusion','ambient occlusion'),
+    'arm': ('arm','ao/rough/metal','ao_rough_metal'),
+}
+
+def norm(value):
+    return re.sub(r'[^a-z0-9]','',str(value).lower())
+
 def choose(tree,key):
-    options=tree.get(key,{}).get('2k',{})
-    for ext in ('png','jpg','jpeg'):
-        rec=options.get(ext)
-        if isinstance(rec,dict) and isinstance(rec.get('url'),str): return rec
+    if not isinstance(tree,dict): return None
+    aliases={norm(k) for k in ALIASES.get(key,(key,))}
+    for k,group in tree.items():
+        if norm(k) not in aliases or not isinstance(group,dict): continue
+        for res,options in group.items():
+            if norm(res) not in ('2k','2048','2048x2048') or not isinstance(options,dict): continue
+            for ext in ('png','jpg','jpeg'):
+                for fmt,rec in options.items():
+                    if norm(fmt)==ext and isinstance(rec,dict) and isinstance(rec.get('url'),str):
+                        return rec
     return None
 
 def checked_image(record):
@@ -48,15 +66,27 @@ def checked_image(record):
     if not isinstance(expected,str) or hashlib.md5(raw).hexdigest()!=expected.lower() or record.get('size')!=len(raw):
         raise ValueError('provider checksum/size mismatch')
     with Image.open(io.BytesIO(raw)) as im:
-        if im.size!=(2048,2048): raise ValueError('expected original 2048 square map')
-        image=im.convert('RGB')
+        if im.size!=(2048,2048): raise ValueError(f'expected original 2048 square map, got {im.size}')
+        # Pillow's direct I;16 -> RGB conversion clips instead of scaling.
+        if im.mode.startswith('I;16') or im.mode=='I':
+            a=np.asarray(im,dtype=np.float32)
+            if a.min()<0 or a.max()>65535: raise ValueError('unsupported integer map range')
+            image=Image.fromarray(np.uint8(np.rint(a/257))).convert('RGB')
+        else:
+            image=im.convert('RGB')
     return image,{'url':record['url'],'source_md5':expected,'sha256':hashlib.sha256(raw).hexdigest(),'bytes':len(raw)}
 
 def acquire(asset):
     tree=json.loads(fetch('https://api.polyhaven.com/files/'+asset,2_000_000))
+    if isinstance(tree,dict) and isinstance(tree.get('data'),dict): tree=tree['data']
+    if not isinstance(tree,dict): raise ValueError('Unexpected API response')
     images,proof={},{}
+    print(asset, 'API map keys:', ', '.join(tree),flush=True)
     for channel,key in [('albedo','diff'),('normal','nor_gl'),('roughness','rough'),('height','disp')]:
-        images[channel],proof[channel]=checked_image(choose(tree,key))
+        rec=choose(tree,key)
+        if not rec:
+            raise ValueError(f'{asset}: missing {channel} ({key}) at 2K; available: {list(tree)}')
+        images[channel],proof[channel]=checked_image(rec)
     if choose(tree,'ao'):
         images['ao'],proof['ao']=checked_image(choose(tree,'ao'))
     elif choose(tree,'arm'):
@@ -79,14 +109,22 @@ def low_image(block):
     return image,{'blob':rec['blob'],'source':rec['source'],'license':rec['license']}
 
 def encode(im):
-    b=io.BytesIO();im.save(b,format='PNG',compress_level=4)
-    return base64.b64encode(b.getvalue()).decode('ascii')
+    b=io.BytesIO()
+    # Store truly grayscale maps as L; keep albedo/normal RGB if channels differ.
+    if im.mode=='RGB':
+        a=np.asarray(im)
+        if np.array_equal(a[:,:,0],a[:,:,1]) and np.array_equal(a[:,:,0],a[:,:,2]): im=im.getchannel('R')
+    im.save(b,format='PNG',compress_level=6)
+    encoded=base64.b64encode(b.getvalue()).decode('ascii')
+    if len(encoded)>12_000_000: raise ValueError('PNG exceeds library per-map limit')
+    return encoded
 
 def scaled(im,n,nearest=False):
     return np.asarray(im.resize((n,n),Image.Resampling.NEAREST if nearest else Image.Resampling.BOX),dtype=np.float32)
 
 def build(low,maps,level):
     if not 1<=level<=10 or set(maps)!=set(CHANNELS): raise ValueError('invalid inputs')
+    if level==10: return {k:maps[k].copy() for k in CHANNELS}
     n=SAMPLES[level-1]; size=SIZES[level-1]; t=((level-1)/9)**1.35
     strength=max(0,(level-3)/7); colors=COLORS[level-1]-1
     a=scaled(low,n,True)/255; b=scaled(maps['albedo'],n)/255
@@ -99,8 +137,6 @@ def build(low,maps,level):
     v[:,:,0:2]*=strength;v[:,:,2]=1+(v[:,:,2]-1)*strength
     v/=np.maximum(np.linalg.norm(v,axis=2,keepdims=True),1e-8)
     out['normal']=(v+1)*127.5
-    # N10 retains original reference pixels, including the supplied normal map.
-    if level==10: return {k:maps[k].copy() for k in CHANNELS}
     return {k:Image.fromarray(np.uint8(np.clip(np.rint(a),0,255)),'RGB').resize((size,size),Image.Resampling.NEAREST) for k,a in out.items()}
 
 def pack(block,code,label,asset,level,images):
@@ -116,18 +152,28 @@ def write_atomic(path,data):
     temp.replace(path)
 
 def run(out,blocks,levels):
+    report=[]
     for block in blocks:
         asset,code,label=ASSETS[block]
-        low,lowproof=low_image(block)
-        maps,proof=acquire(asset)
         folder=out/block
-        for level in levels:
-            result=build(low,maps,level)
-            write_atomic(folder/f'N{level}.json',pack(block,code,label,asset,level,result))
-            folder.mkdir(parents=True,exist_ok=True)
-            result['albedo'].resize((256,256),Image.Resampling.NEAREST).save(folder/f'N{level}-albedo.png')
-        write_atomic(folder/'provenance.json',{'schema':'studio.games.scan-provenance/1','block':'minecraft:'+block,'source':'https://polyhaven.com/a/'+asset,'license':'CC0','source_size':2048,'levels':levels,'review':'pending','low':lowproof,'channels':proof})
+        done=[]
+        try:
+            low,lowproof=low_image(block)
+            maps,proof=acquire(asset)
+            # Preserve actual provenance even when later level encoding fails.
+            write_atomic(folder/'provenance.json',{'schema':'studio.games.scan-provenance/1','block':'minecraft:'+block,'source':'https://polyhaven.com/a/'+asset,'license':'CC0','source_size':2048,'review':'pending','low':lowproof,'channels':proof})
+            for level in levels:
+                result=build(low,maps,level)
+                write_atomic(folder/f'N{level}.json',pack(block,code,label,asset,level,result))
+                result['albedo'].resize((256,256),Image.Resampling.NEAREST).save(folder/f'N{level}-albedo.png')
+                done.append(level)
+            report.append({'block':block,'status':'generated','levels':done})
+        except Exception as exc:
+            report.append({'block':block,'status':'failed','levels':done,'error':str(exc)})
+            print(block,repr(exc),flush=True)
+        write_atomic(out/'report.json',report)
         time.sleep(1)
+    return all(x['status']=='generated' for x in report)
 
 def main():
     p=argparse.ArgumentParser()
@@ -135,6 +181,6 @@ def main():
     p.add_argument('--block',action='append',choices=list(ASSETS))
     p.add_argument('--level',action='append',type=int,choices=range(1,11))
     a=p.parse_args()
-    run(a.out,list(dict.fromkeys(a.block or ASSETS)),list(dict.fromkeys(a.level or range(1,11))))
+    if not run(a.out,list(dict.fromkeys(a.block or ASSETS)),list(dict.fromkeys(a.level or range(1,11)))): raise SystemExit(1)
 
 if __name__=='__main__': main()

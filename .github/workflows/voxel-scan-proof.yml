@@ -12,6 +12,10 @@ jobs:
   proof:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        block: [oak_planks, cobblestone, dirt, gravel]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -19,10 +23,10 @@ jobs:
           python-version: '3.11'
       - run: pip install pillow numpy
       - run: python scripts/test_voxel_scan_reference.py
-      - run: python scripts/voxel_scan_reference.py --out evidence/voxel-scans
+      - run: python scripts/voxel_scan_reference.py --block ${{ matrix.block }} --out evidence/voxel-scans
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: voxel-scan-reference-packs
+          name: voxel-scan-reference-packs-${{ matrix.block }}
           path: evidence/voxel-scans
           if-no-files-found: warn
