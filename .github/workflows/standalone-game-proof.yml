@@ -8,6 +8,7 @@ on:
       - 'modelos.html'
       - 'src/fire-study.js'
       - 'tests/template-effects.test.cjs'
+      - 'tests/template-tiles.test.cjs'
 permissions:
   contents: read
 jobs:
@@ -95,10 +96,36 @@ jobs:
               page.locator('#play').click()
               page.wait_for_timeout(400)
               page.locator('#game').screenshot(path=str(out/'fire-layer-animated.png'))
+              page.goto((Path.cwd()/'modelos.html').as_uri())
+              page.locator('[data-template="platform"]').click()
+              page.locator('#tileKind').select_option('brick')
+              page.locator('#tileBrush').select_option('2')
+              page.locator('#tileApply').click()
+              assert '4/512' in page.locator('#tileStatus').inner_text()
+              page.locator('#tilePaint').check()
+              page.locator('#tileLayer').select_option('front')
+              page.locator('#tileKind').select_option('snow')
+              page.locator('#tileBrush').select_option('1')
+              box=page.locator('#game').bounding_box()
+              page.locator('#game').click(position={'x':box['width']*.4,'y':box['height']*.4})
+              assert '5/512' in page.locator('#tileStatus').inner_text()
+              page.locator('#undoProject').click()
+              assert '4/512' in page.locator('#tileStatus').inner_text()
+              page.locator('#redoProject').click()
+              assert '5/512' in page.locator('#tileStatus').inner_text()
+              page.locator('#game').screenshot(path=str(out/'tile-layer-editor.png'))
+              with page.expect_download() as d:page.locator('#exportGame').click()
+              custom=out/'platform-tiles.html'
+              custom.write_bytes(Path(d.value.path()).read_bytes())
+              page.goto(custom.resolve().as_uri())
+              page.locator('#status').filter(has_text='PRÉVIA').wait_for()
+              pixel=page.locator('#game').evaluate("c=>Array.from(c.getContext('2d').getImageData(161,161,1,1).data)")
+              assert pixel[0]>100 and pixel[1]<100,pixel
+              page.locator('#game').screenshot(path=str(out/'tile-layer-offline.png'))
               assert not errors,errors
               assert not requests,requests
               b.close()
-          (out/'report.json').write_text(json.dumps({'offline_previews':16,'fire_layer':True,'iso_editor':True,'keyboard_win':True,'editor_download':True,'external_requests':0,'page_errors':0},indent=2))
+          (out/'report.json').write_text(json.dumps({'offline_previews':17,'tile_layers':True,'fire_layer':True,'iso_editor':True,'keyboard_win':True,'editor_download':True,'external_requests':0,'page_errors':0},indent=2))
           PY
       - uses: actions/upload-artifact@v4
         if: always()
