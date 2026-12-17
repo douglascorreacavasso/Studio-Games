@@ -339,6 +339,8 @@ jobs:
               page.locator('#npcGraphAdd').click()
               page.locator('#npcGraphAdd').click()
               assert page.locator('#npcGraph fieldset').count()==2
+              assert page.locator('#npcGraph [data-branch-edge]').count()==2
+              assert page.locator('#npcGraph [data-branch-node]').count()==2
               page.locator('#npcGraph fieldset').nth(0).get_by_label('Concluir NPC').uncheck()
               page.locator('#npcGraph fieldset').nth(1).get_by_label('Itens exigidos (JSON)').fill('{"chave":1}')
               page.locator('#npcGraph fieldset').nth(1).get_by_label('Itens exigidos (JSON)').press('Tab')
