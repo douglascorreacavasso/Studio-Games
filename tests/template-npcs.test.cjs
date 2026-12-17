@@ -1,0 +1,10 @@
+const test=require('node:test'),assert=require('node:assert/strict'),T=require('../src/templates.js'),E=require('../src/templates-export.js');
+const npc=(id,x,y)=>({id,name:id,x,y,color:'#d9a05b',dialogue:'Mensagem '+id});
+const project=()=>({...T.template('quest'),npcs:[npc('guia',220,100),npc('mago',480,220)]});
+function walk(s,key,n){for(let i=0;i<n;i++)T.tick(s,{[key]:true});}
+function action(s){T.tick(s,{});T.tick(s,{action:true});}
+test('NPCs optional and bounded; reject overlap or duplicate',()=>{const p=project();T.validate(p);assert.equal(T.create(T.template('quest')).npcProgress,undefined);assert.throws(()=>T.validate({...p,npcs:[npc('x',40,215)]}));assert.throws(()=>T.validate({...p,npcs:[npc('x',330,30)]}));assert.throws(()=>T.validate({...p,npcs:[npc('x',220,100),npc('x',480,220)]}));assert.throws(()=>T.validate({...T.template('maze'),npcs:p.npcs}));});
+test('actual movement and action advance ordered conversations only once',()=>{const s=T.create(project());walk(s,'right',110);walk(s,'up',70);action(s);assert.equal(s.npcProgress,1);assert.equal(s.npcMessage.text,'Mensagem guia');action(s);assert.equal(s.npcProgress,1);walk(s,'down',75);walk(s,'right',165);action(s);assert.equal(s.npcProgress,2);assert.equal(s.npcMessage.name,'mago');assert.equal(s.score,0);});
+test('out-of-order interaction reports prerequisite and does not advance',()=>{const s=T.create(project());walk(s,'right',280);action(s);assert.equal(s.npcProgress,0);assert.ok(s.npcMessage.text.includes('guia'));});
+test('portal requires original quest and authored chain',()=>{const s=T.create(project());s.quest='complete';s.player.x=s.goal.x;s.player.y=s.goal.y;T.tick(s,{});assert.equal(s.status,'playing');s.npcProgress=2;T.tick(s,{});assert.equal(s.status,'won');assert.equal(T.create(project()).npcProgress,0);});
+test('tile and NPC overlap rejected and standalone carries dialogue',()=>{const p=project();assert.throws(()=>T.paintTiles(p,{layer:'solid',kind:'brick',col:6,row:3}));assert.ok(E.exportHTML(p).includes('Mensagem guia'));});
