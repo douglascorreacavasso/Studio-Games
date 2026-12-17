@@ -1,0 +1,2 @@
+# Navegação A* — rodada 2
+A* opcional por NPC, grade de 32 px, quatro vizinhos e custo Manhattan. Verifica AABB 24 px em nós e varredura entre nós; conecta origem e destino fora da grade por segmentos ortogonais. Recalcula se não há caminho a cada 30 ticks e se bloqueado a cada 15 ticks; sem teleporte. Rotas antigas preservam modo direto. Editor ativa A* no JSON da rota. Quatro testes direcionados no runtime real. Limitação: grade conservadora pode rejeitar passagens estreitas; obstáculos dinâmicos não são autoráveis ainda.
