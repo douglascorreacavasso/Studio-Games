@@ -307,6 +307,7 @@ jobs:
               assert '1/4' in page.locator('#npcStatus').inner_text()
               page.locator('#npcSpriteFile').set_input_files({'name':'npc.png','mimeType':'image/png','buffer':sprite_png})
               page.locator('#npcSpriteImport').click()
+              page.locator('#npcList').filter(has_text='sprite idle').wait_for()
               with page.expect_download() as d:page.locator('#save').click()
               npc_project=json.loads(Path(d.value.path()).read_text())
               assert npc_project['npcs'][0]['sprite']['idle']['frames'][0].startswith('dd2a38ff')
@@ -317,6 +318,16 @@ jobs:
               page.locator('#status').filter(has_text='PRÉVIA').wait_for()
               assert page.locator('#game').evaluate("c=>Array.from(c.getContext('2d').getImageData(230,110,1,1).data)")==[221,42,56,255]
               page.locator('#game').screenshot(path=str(out/'npc-sprite-offline.png'))
+              page.locator('#play').click()
+              page.keyboard.down('ArrowRight')
+              try:page.wait_for_timeout(1100)
+              finally:page.keyboard.up('ArrowRight')
+              page.keyboard.down('ArrowUp')
+              try:page.wait_for_timeout(600)
+              finally:page.keyboard.up('ArrowUp')
+              page.keyboard.press('Space')
+              page.locator('#score').filter(has_text='bônus 10').wait_for(timeout=3000)
+              page.locator('#game').screenshot(path=str(out/'npc-dialogue-reward-offline.png'))
               assert not errors,errors
               assert not requests,requests
               b.close()
