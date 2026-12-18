@@ -1,0 +1,72 @@
+name: Windows installer proof
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'desktop/main.cjs'
+      - 'package.json'
+      - '.github/workflows/windows-installer-proof.yml'
+      - 'assets/icon.ico'
+      - 'assets/icon.png'
+permissions:
+  contents: read
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund
+      - run: npm test
+      - run: npm run dist:win -- --x64 --publish never
+      - name: Clean install and repair smoke
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $installer = Get-ChildItem dist -Filter "Studio-Games-Setup-*-x64.exe" | Select-Object -First 1
+          if (!$installer) { throw "Installer not built" }
+          New-Item -ItemType Directory -Path evidence -Force | Out-Null
+          $installDir = Join-Path $env:RUNNER_TEMP 'studio-install'
+          $report = Join-Path (Resolve-Path evidence).Path 'installed-report.json'
+          $report2 = Join-Path (Resolve-Path evidence).Path 'repair-report.json'
+          function Install-Studio {
+            $proc = Start-Process -FilePath $installer.FullName -ArgumentList "/S /D=$installDir" -Wait -PassThru
+            if ($proc.ExitCode -ne 0) { throw "Installer exit: $($proc.ExitCode)" }
+          }
+          function Smoke-Studio($path) {
+            $exe = Join-Path $installDir 'Studio Games.exe'
+            if (!(Test-Path $exe)) { throw "Installed executable missing" }
+            $proc = Start-Process -FilePath $exe -ArgumentList ('"--studio-smoke-report=' + $path + '"') -PassThru
+            if (!$proc.WaitForExit(90000)) { $proc.Kill(); throw "Smoke timed out" }
+            if ($proc.ExitCode -ne 0 -or !(Test-Path $path)) { throw "Desktop smoke failed: $($proc.ExitCode)" }
+            $json = Get-Content $path -Raw | ConvertFrom-Json
+            if (!$json.ok -or !$json.packaged -or !$json.rpg -or $json.models -ne 13) { throw "Invalid smoke report" }
+            return $json
+          }
+          Install-Studio
+          $first = Smoke-Studio $report
+          $marker = Join-Path $first.userData 'studio-repair-marker.txt'
+          New-Item -ItemType Directory -Path $first.userData -Force | Out-Null
+          Set-Content $marker 'preserve user data'
+          $before = (Get-FileHash $marker).Hash
+          Install-Studio
+          $second = Smoke-Studio $report2
+          if ($second.userData -ne $first.userData -or !(Test-Path $marker) -or (Get-FileHash $marker).Hash -ne $before) { throw "Repair changed user data" }
+          $uninstaller = Get-ChildItem $installDir -Filter 'Uninstall*.exe' | Select-Object -First 1
+          if (!$uninstaller) { throw "Uninstaller missing" }
+          $proc = Start-Process -FilePath $uninstaller.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($proc.ExitCode -ne 0 -or (Test-Path (Join-Path $installDir 'Studio Games.exe'))) { throw "Uninstall failed" }
+          if (!(Test-Path $marker) -or (Get-FileHash $marker).Hash -ne $before) { throw "Uninstall erased user data" }
+          @{ clean=$true; repair=$true; preservedUserData=$true; uninstall=$true; installerSha256=(Get-FileHash $installer.FullName).Hash; installerSize=$installer.Length } | ConvertTo-Json | Set-Content evidence/install-validation.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: studio-games-windows-installer
+          path: |
+            dist/Studio-Games-Setup-*-x64.exe
+            evidence/
+            package-lock.json
+          if-no-files-found: warn
