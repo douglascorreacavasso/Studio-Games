@@ -5,17 +5,17 @@ const fire=typeof module!=='undefined'?require('./fire-study.js'):root.SGFireStu
 function boot(project,renderGame){
  'use strict';
  const T=globalThis.SGTemplates,$=id=>document.getElementById(id),ctx=$('game').getContext('2d');
- const keys={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down',' ':'action','1':'n1','2':'n2','3':'n3','4':'n4',a:'left',d:'right',w:'up',s:'down'},labels={left:'←',right:'→',up:'↑',down:'↓',action:'Ação',n1:'1',n2:'2',n3:'3'};
- const held=Object.create(null),p=T.validate(project);let s=T.create(p),playing=false,last=performance.now();
+ const keys={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down',' ':'action','1':'n1','2':'n2','3':'n3','4':'n4',a:'left',d:'right',w:'up',s:'down',f:'attack',h:'heal',e:'equip',q:'armor'},labels={left:'←',right:'→',up:'↑',down:'↓',action:'Ação',n1:'1',n2:'2',n3:'3'};
+ const held=Object.create(null),pending=Object.create(null),p=T.validate(project);let s=T.create(p),playing=false,last=performance.now();
  document.title=p.name;$('name').textContent=p.name;$('keys').textContent=T.catalog.find(c=>c.id===p.template).controls;
- const clear=()=>{for(const k of Object.keys(held))delete held[k];};
+ const clear=()=>{for(const k of Object.keys(held))delete held[k];for(const k of Object.keys(pending))delete pending[k];};const down=k=>{if(playing&&!held[k])pending[k]=true;held[k]=true;};
  function restart(){clear();s=T.create(p);playing=false;$('play').textContent='Jogar';}
  $('restart').onclick=restart;$('play').onclick=()=>{if(s.status!=='playing')restart();playing=!playing;clear();$('play').textContent=playing?'Pausar':'Jogar';$('game').focus();};
- if(p.npcs?.some(n=>n.choice))labels.n4='4';for(const [k,v] of Object.entries(labels)){const b=document.createElement('button');b.textContent=v;b.setAttribute('aria-label',k);b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);held[k]=true;};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>{held[k]=false;};$('touch').append(b);}
- addEventListener('keydown',e=>{if(e.key.toLowerCase()==='r'&&!e.repeat){restart();return;}if(Object.hasOwn(keys,e.key)){e.preventDefault();held[keys[e.key]]=true;}});
+ if(p.npcs?.some(n=>n.choice))labels.n4='4';if(p.rpg){Object.assign(labels,{attack:'Atacar',heal:'Curar',equip:'Arma',armor:'Armadura'});$('keys').textContent+=' · F ataca · H cura · E arma · Q armadura';}for(const [k,v] of Object.entries(labels)){const b=document.createElement('button');b.textContent=v;b.setAttribute('aria-label',k);b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);down(k);};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>{held[k]=false;};$('touch').append(b);}
+ addEventListener('keydown',e=>{if(e.key.toLowerCase()==='r'&&!e.repeat){restart();return;}if(Object.hasOwn(keys,e.key)){e.preventDefault();down(keys[e.key]);}});
  addEventListener('keyup',e=>{if(Object.hasOwn(keys,e.key))held[keys[e.key]]=false;});addEventListener('blur',()=>{clear();if(playing){playing=false;$('play').textContent='Jogar';}});
  document.addEventListener('visibilitychange',()=>{if(document.hidden){clear();playing=false;$('play').textContent='Jogar';}});
- function frame(t){const dt=Math.max(0,Math.min(.1,(t-last)/1000));last=t;if(playing)T.step(s,dt,held);if(s.status!=='playing'&&playing){playing=false;clear();$('play').textContent='Jogar novamente';}$('status').textContent=renderGame(ctx,s,{playing});$('score').textContent='Pontuação '+s.score+' · bônus '+s.bonus;requestAnimationFrame(frame);}
+ function frame(t){const dt=Math.max(0,Math.min(.1,(t-last)/1000));last=t;if(playing)T.step(s,dt,held,pending);if(s.status!=='playing'&&playing){playing=false;clear();$('play').textContent='Jogar novamente';}$('status').textContent=renderGame(ctx,s,{playing});$('score').textContent='Pontuação '+s.score+' · bônus '+s.bonus;requestAnimationFrame(frame);}
  requestAnimationFrame(frame);
 }
 function exportHTML(project){
