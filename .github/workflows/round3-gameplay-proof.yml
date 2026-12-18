@@ -1,0 +1,32 @@
+name: Round 3 gameplay proof
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'src/templates*.js'
+      - 'modelos.html'
+      - 'tests/template-rpg-logic.test.cjs'
+      - 'tests/template-world-systems.test.cjs'
+      - 'scripts/test_r3_browser.py'
+      - '.github/workflows/round3-gameplay-proof.yml'
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/template-rpg-logic.test.cjs tests/template-world-systems.test.cjs
+      - run: pip install playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: python scripts/test_r3_browser.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: studio-games-r3-browser-evidence
+          path: evidence/
+          if-no-files-found: warn
