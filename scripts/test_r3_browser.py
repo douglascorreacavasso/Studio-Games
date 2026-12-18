@@ -20,7 +20,7 @@ with sync_playwright() as pw:
  # Place an enemy within the attack range, without overlapping original objects.
  q=json.loads(page.locator('#json').input_value());q['rpg']['enemies']=[{'id':'slime','x':83,'y':215,'hp':20,'attack':10,'reward':20,'loot':{'gema':2}}];q['lighting']['ambient']=.6
  page.locator('#json').fill(json.dumps(q));page.locator('#applyJson').click()
- page.evaluate("window.framesSeen=[];const original=window.SGRenderGame;window.SGRenderGame=(c,s,o)=>{window.framesSeen.push({tick:s.tick,rpg:s.rpg,bonus:s.bonus,vars:s.variables,items:s.itemBag});if(window.framesSeen.length>20)window.framesSeen.shift();return original(c,s,o);}")
+ page.evaluate("()=>{window.framesSeen=[];const original=window.SGRenderGame;window.SGRenderGame=(c,s,o)=>{window.framesSeen.push({tick:s.tick,rpg:s.rpg,bonus:s.bonus,vars:s.variables,items:s.itemBag});if(window.framesSeen.length>20)window.framesSeen.shift();return original(c,s,o);};}")
  page.locator('#play').click()
  # Very quick keydown/keyup; between render ticks.
  page.keyboard.press('e');page.wait_for_timeout(100);page.keyboard.press('f');page.wait_for_timeout(150)
