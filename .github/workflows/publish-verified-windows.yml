@@ -1,0 +1,56 @@
+name: Publish verified Windows release
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/publish-verified-windows.yml'
+permissions:
+  contents: write
+  actions: read
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BUILD_RUN: '50376907183'
+      BUILD_SHA: 'a25c62d30b455dedec94a126314f38d39710c52a'
+      VERSION: '0.4.1'
+    steps:
+      - name: Verify integrated Windows build
+        run: |
+          set -euo pipefail
+          gh run watch "$BUILD_RUN" --exit-status --interval 10
+          info="$(gh api "repos/$GH_REPO/actions/runs/$BUILD_RUN")"
+          jq -e --arg sha "$BUILD_SHA" '.head_sha==$sha and .head_branch=="main" and .status=="completed" and .conclusion=="success"' <<<"$info"
+      - name: Validate and publish immutable release assets
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          exe="Studio-Games-Setup-$VERSION-x64.exe"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists; refusing to overwrite it."
+            exit 1
+          fi
+          gh run download "$BUILD_RUN" -n studio-games-windows-installer -D verified-package
+          installer="$(find verified-package -type f -name "$exe" -print -quit)"
+          report="$(find verified-package -type f -name install-validation.json -print -quit)"
+          screen="$(find verified-package -type f -name studio-installed.png -print -quit)"
+          test -f "$installer" && test -f "$report" && test -f "$screen"
+          jq -e '.clean==true and .repair==true and .preservedUserData==true and .uninstall==true' "$report"
+          actual="$(sha256sum "$installer" | cut -d' ' -f1)"
+          expected="$(jq -r '.installerSha256' "$report" | tr '[:upper:]' '[:lower:]')"
+          test "$actual" = "$expected"
+          test "$(stat -c '%s' "$installer")" = "$(jq -r '.installerSize' "$report")"
+          printf '%s  %s\n' "$actual" "$exe" > SHA256SUMS.txt
+          cat > NOTES.md <<'EOF'
+          Studio Games V3 — Windows x64 (0.4.1).
+          
+          Programa para computador: baixe o EXE, confira SHA256SUMS.txt e execute o instalador. Ícone próprio. Regressão automatizada, instalação limpa, reinstalação/reparo, teste de interface instalada e desinstalação com preservação de dados aprovados em CI Windows.
+          
+          O instalador não é assinado e o sistema ainda não oferece atualização automática. Faça backup dos projetos antes de trocar de versão. O teste em computador independente permanece pendente.
+          EOF
+          gh release create "$tag" --title "Studio Games $VERSION — Windows x64" --target "$BUILD_SHA" --notes-file NOTES.md "$installer" SHA256SUMS.txt "$report" "$screen"
+          gh release view "$tag" --json url,tagName,assets
