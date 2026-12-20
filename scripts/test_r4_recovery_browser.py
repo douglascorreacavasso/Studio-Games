@@ -12,6 +12,8 @@ with sync_playwright() as pw:
     page.locator('#rpgEnable').click()
     page.locator('#name').fill('RPG persistente QA')
     page.locator('#apply').click()
+    page.locator('#recoveryOpen').click()
+    page.locator('#recoveryOpen').click()
     page.locator('#recoveryStatus').filter(has_text='Cópia local salva').wait_for(timeout=15000)
     page.reload()
     page.locator('#recoveryOpen').click()
