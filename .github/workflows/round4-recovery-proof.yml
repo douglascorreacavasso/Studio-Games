@@ -1,0 +1,36 @@
+name: Round 4 recovery proof
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'src/recovery.js'
+      - 'src/editor.js'
+      - 'src/templates-ui.js'
+      - 'oficina.html'
+      - 'modelos.html'
+      - 'desktop/recovery.cjs'
+      - 'desktop/updater.cjs'
+      - 'tests/recovery-update.test.cjs'
+      - 'scripts/test_r4_recovery_browser.py'
+      - '.github/workflows/round4-recovery-proof.yml'
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/recovery-update.test.cjs
+      - run: pip install playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: python scripts/test_r4_recovery_browser.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: studio-games-r4-recovery
+          path: evidence/
+          if-no-files-found: warn

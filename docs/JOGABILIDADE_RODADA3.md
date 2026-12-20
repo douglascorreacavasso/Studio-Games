@@ -30,3 +30,10 @@ Schema continua `studio.games.template/1`; novos campos opcionais `variables`, `
 - [Studio Games v0.4.1](https://github.com/douglascorreacavasso/Studio-Games/releases/tag/v0.4.1) — executável direto, 103.280.139 bytes, sha256:3b22db6cfdd341d5e368d80c26b5a3ca6a178de90203061505393030a1cf1b1a. O hash foi comparado com o relatório do instalador integrado antes de publicar.
 - [Prova integrada Windows](https://github.com/douglascorreacavasso/Studio-Games/actions/runs/50376907183), [workflow de publicação](https://github.com/douglascorreacavasso/Studio-Games/actions/runs/50377217009), [captura real da interface instalada](https://github.com/douglascorreacavasso/Studio-Games/releases/download/v0.4.1/studio-installed.png).
 - O histórico de candidatos e os artefatos anteriores permanecem disponíveis até sua expiração; use a release para download permanente.
+
+
+## Rodada 4 — recuperação e atualização 0.4.2
+- Recuperação local de projetos 2D e workspaces 3D, com SHA-256, retenção das oito cópias válidas mais recentes, detecção de cópia danificada e restauração confirmada. No navegador usa IndexedDB; no desktop, diretório de dados do usuário.
+- Verificação de atualização para Windows x64: consulta release estável do repositório oficial, valida versão/nome/URL/tamanho/SHA-256, baixa para arquivo parcial, verifica em memória e em disco, e abre a pasta para instalação manual. Sem instalação automática ou assinatura Authenticode.
+- Resultados: 351/351 testes; prova Chromium de recuperação 2D e 3D aprovada sem erros; instalador Windows 0.4.2 compilado, testado com instalação limpa, reparo, recuperação, desinstalação e atualização 0.4.1 → 0.4.2 com preservação dos dados.
+- Detalhes: [recuperação](RECUPERACAO_RODADA4.md).

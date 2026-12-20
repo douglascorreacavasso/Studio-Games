@@ -15,9 +15,9 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      BUILD_RUN: '50376907183'
-      BUILD_SHA: 'a25c62d30b455dedec94a126314f38d39710c52a'
-      VERSION: '0.4.1'
+      BUILD_RUN: '50563636342'
+      BUILD_SHA: '6ac2c8258bdd84def78b4b91cf017e16eded219a'
+      VERSION: '0.4.2'
     steps:
       - name: Verify integrated Windows build
         run: |
@@ -46,7 +46,7 @@ jobs:
           test "$(stat -c '%s' "$installer")" = "$(jq -r '.installerSize' "$report")"
           printf '%s  %s\n' "$actual" "$exe" > SHA256SUMS.txt
           cat > NOTES.md <<'EOF'
-          Studio Games V3 — Windows x64 (0.4.1).
+          Studio Games V3 — Windows x64 (0.4.2).
           
           Programa para computador: baixe o EXE, confira SHA256SUMS.txt e execute o instalador. Ícone próprio. Regressão automatizada, instalação limpa, reinstalação/reparo, teste de interface instalada e desinstalação com preservação de dados aprovados em CI Windows.
           
