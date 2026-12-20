@@ -3,7 +3,9 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - 'desktop/main.cjs'
+      - 'desktop/**'
+      - 'src/recovery.js'
+      - 'scripts/verify_previous_release.cjs'
       - 'package.json'
       - '.github/workflows/windows-installer-proof.yml'
       - 'assets/icon.ico'
@@ -22,7 +24,9 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm test
       - run: npm run dist:win -- --x64 --publish never
-      - name: Clean install and repair smoke
+      - name: Download and verify prior public release using Studio updater
+        run: node scripts/verify_previous_release.cjs "$env:RUNNER_TEMP/studio-prior"
+      - name: Clean install, repair and cross-version upgrade smoke
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
@@ -32,18 +36,19 @@ jobs:
           $installDir = Join-Path $env:RUNNER_TEMP 'studio-install'
           $report = Join-Path (Resolve-Path evidence).Path 'installed-report.json'
           $report2 = Join-Path (Resolve-Path evidence).Path 'repair-report.json'
-          function Install-Studio {
-            $proc = Start-Process -FilePath $installer.FullName -ArgumentList "/S /D=$installDir" -Wait -PassThru
+          function Install-Studio($package = $installer.FullName) {
+            $proc = Start-Process -FilePath $package -ArgumentList "/S /D=$installDir" -Wait -PassThru
             if ($proc.ExitCode -ne 0) { throw "Installer exit: $($proc.ExitCode)" }
           }
-          function Smoke-Studio($path) {
+          function Smoke-Studio($path, $version = "0.4.2") {
             $exe = Join-Path $installDir 'Studio Games.exe'
             if (!(Test-Path $exe)) { throw "Installed executable missing" }
             $proc = Start-Process -FilePath $exe -ArgumentList ('"--studio-smoke-report=' + $path + '"') -PassThru
             if (!$proc.WaitForExit(90000)) { $proc.Kill(); throw "Smoke timed out" }
             if ($proc.ExitCode -ne 0 -or !(Test-Path $path)) { throw "Desktop smoke failed: $($proc.ExitCode)" }
             $json = Get-Content $path -Raw | ConvertFrom-Json
-            if (!$json.ok -or !$json.packaged -or !$json.rpg -or $json.models -ne 13) { throw "Invalid smoke report" }
+            if (!$json.ok -or !$json.packaged -or !$json.rpg -or $json.models -ne 13 -or $json.version -ne $version) { throw "Invalid smoke report" }
+            if ($version -eq "0.4.2" -and !$json.recovery) { throw "Recovery smoke failed" }
             return $json
           }
           Install-Studio
@@ -55,12 +60,26 @@ jobs:
           Install-Studio
           $second = Smoke-Studio $report2
           if ($second.userData -ne $first.userData -or !(Test-Path $marker) -or (Get-FileHash $marker).Hash -ne $before) { throw "Repair changed user data" }
+          $recoveryFile = Join-Path $first.userData ("recovery-v1/template/" + $first.recoveryId + ".json")
+          if (!(Test-Path $recoveryFile)) { throw "Recovery file missing after repair" }
+          $copy = Get-Content $recoveryFile -Raw | ConvertFrom-Json
+          if ($copy.sha256 -ne $first.recoverySha256) { throw "Recovery hash changed during repair" }
           $uninstaller = Get-ChildItem $installDir -Filter 'Uninstall*.exe' | Select-Object -First 1
           if (!$uninstaller) { throw "Uninstaller missing" }
           $proc = Start-Process -FilePath $uninstaller.FullName -ArgumentList '/S' -Wait -PassThru
           if ($proc.ExitCode -ne 0 -or (Test-Path (Join-Path $installDir 'Studio Games.exe'))) { throw "Uninstall failed" }
           if (!(Test-Path $marker) -or (Get-FileHash $marker).Hash -ne $before) { throw "Uninstall erased user data" }
-          @{ clean=$true; repair=$true; preservedUserData=$true; uninstall=$true; installerSha256=(Get-FileHash $installer.FullName).Hash; installerSize=$installer.Length } | ConvertTo-Json | Set-Content evidence/install-validation.json
+          $prior = Get-Content (Join-Path $env:RUNNER_TEMP 'studio-prior/previous-release.json') -Raw | ConvertFrom-Json
+          Copy-Item (Join-Path $env:RUNNER_TEMP 'studio-prior/previous-release.json') evidence/previous-release.json
+          Install-Studio $prior.path
+          $old = Smoke-Studio (Join-Path (Resolve-Path evidence).Path 'old-release-report.json') "0.4.1"
+          $upgradeMarker = Join-Path $old.userData 'studio-upgrade-marker.txt'
+          Set-Content $upgradeMarker 'preserve from v0.4.1 to v0.4.2'
+          $upgradeHash = (Get-FileHash $upgradeMarker).Hash
+          Install-Studio
+          $new = Smoke-Studio (Join-Path (Resolve-Path evidence).Path 'upgrade-report.json')
+          if ($new.userData -ne $old.userData -or !(Test-Path $upgradeMarker) -or (Get-FileHash $upgradeMarker).Hash -ne $upgradeHash) { throw "Version upgrade changed data" }
+          @{ clean=$true; repair=$true; upgradeFrom="0.4.1"; upgradeTo="0.4.2"; upgrade=$true; recovery=$true; preservedUserData=$true; uninstall=$true; installerSha256=(Get-FileHash $installer.FullName).Hash; installerSize=$installer.Length } | ConvertTo-Json | Set-Content evidence/install-validation.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
