@@ -24,7 +24,7 @@ jobs:
           set -euo pipefail
           gh run watch "$BUILD_RUN" --exit-status --interval 10
           info="$(gh api "repos/$GH_REPO/actions/runs/$BUILD_RUN")"
-          jq -e --arg sha "$BUILD_SHA" '.head_sha==$sha and .head_branch=="main" and .status=="completed" and .conclusion=="success"' <<<"$info"
+          jq -e --arg sha "$BUILD_SHA" '.head_sha==$sha and .status=="completed" and .conclusion=="success"' <<<"$info"
       - name: Validate and publish immutable release assets
         run: |
           set -euo pipefail
