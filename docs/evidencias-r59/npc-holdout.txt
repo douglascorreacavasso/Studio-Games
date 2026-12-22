@@ -1,0 +1,12 @@
+INDEPENDENT_RUNTIME {"maps":12,"families":3,"ticks":40800,"cold":12,"baseline":56,"plans":44,"reuses":12,"collisions":0,"motionMismatches":0}
+INDEPENDENT_CACHE {"warm-shifts":{"baseline":480,"lru":236,"learned":254,"learnedReuses":226},"alternating-phases":{"baseline":480,"lru":56,"learned":56,"learnedReuses":424},"no-reuse":{"baseline":96,"lru":96,"learned":96,"learnedReuses":0}}
+✔ native RPG ticks: 12 independent maps across 3 new topologies; moving blocker invalidation (860.431701ms)
+✔ equal cap 64: native A*, exact LRU and learned retention; shift and geometry cases (1487.734213ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2640.385457
