@@ -1,0 +1,7 @@
+# Studio Games — candidato de instalador do NPC (0.4.3)
+
+O app é Electron/NSIS x64, versão de QA em branch isolada derivada de 74d1cae105ca665ba490043630492f404158a6d7. Nenhum Release ou atualização automática para esta versão. A CI usa `--publish never` e salva o instalador, recuperação de dados, relatórios de instalação/reparo/upgrade/rollback, SHA-256 e tamanho em artefato. O atualizador apresenta versão estável mais nova e prepara download verificado; não executa um instalador sem ação do operador. O EXE oficial anterior não foi modificado.
+
+Predecessor oficial [v0.4.2](https://github.com/douglascorreacavasso/Studio-Games/releases/tag/v0.4.2): 103284741 bytes, SHA-256 `fef713221506bc926d7b7c384f43a43107286d8b542b8ba3832aba924e8f0e4f`. Este pacote fixo é verificado pelo atualizador antes do upgrade. A CI antiga exigia que `latest` fosse v0.4.1; mudava de comportamento quando surgia outro release.
+
+Para atualizar manualmente: exporte/guarde uma cópia dos projetos, valide tamanho e SHA-256 do instalador selecionado, feche o Studio e execute o EXE verificável. Para rollback, feche o app, guarde os projetos e reinstale o v0.4.2 oficial. Se a versão anterior não abrir um projeto recém-salvo, restaure a cópia da versão anterior; o teste smoke não prova compatibilidade de todos os projetos. Não desative verificações de segurança. Não há afirmação de assinatura Authenticode ou de homologação em Windows físico.

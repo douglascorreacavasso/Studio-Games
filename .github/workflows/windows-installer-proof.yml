@@ -2,6 +2,7 @@ name: Windows installer proof
 on:
   workflow_dispatch:
   push:
+    branches: [candidato/instalador-npc-v043]
     paths:
       - 'desktop/**'
       - 'src/recovery.js'
@@ -40,7 +41,7 @@ jobs:
             $proc = Start-Process -FilePath $package -ArgumentList "/S /D=$installDir" -Wait -PassThru
             if ($proc.ExitCode -ne 0) { throw "Installer exit: $($proc.ExitCode)" }
           }
-          function Smoke-Studio($path, $version = "0.4.2") {
+          function Smoke-Studio($path, $version = "0.4.3") {
             $exe = Join-Path $installDir 'Studio Games.exe'
             if (!(Test-Path $exe)) { throw "Installed executable missing" }
             $proc = Start-Process -FilePath $exe -ArgumentList ('"--studio-smoke-report=' + $path + '"') -PassThru
@@ -48,7 +49,7 @@ jobs:
             if ($proc.ExitCode -ne 0 -or !(Test-Path $path)) { throw "Desktop smoke failed: $($proc.ExitCode)" }
             $json = Get-Content $path -Raw | ConvertFrom-Json
             if (!$json.ok -or !$json.packaged -or !$json.rpg -or $json.models -ne 13 -or $json.version -ne $version) { throw "Invalid smoke report" }
-            if ($version -eq "0.4.2" -and !$json.recovery) { throw "Recovery smoke failed" }
+            if ($version -eq "0.4.3" -and !$json.recovery) { throw "Recovery smoke failed" }
             return $json
           }
           Install-Studio
@@ -72,14 +73,18 @@ jobs:
           $prior = Get-Content (Join-Path $env:RUNNER_TEMP 'studio-prior/previous-release.json') -Raw | ConvertFrom-Json
           Copy-Item (Join-Path $env:RUNNER_TEMP 'studio-prior/previous-release.json') evidence/previous-release.json
           Install-Studio $prior.path
-          $old = Smoke-Studio (Join-Path (Resolve-Path evidence).Path 'old-release-report.json') "0.4.1"
+          $old = Smoke-Studio (Join-Path (Resolve-Path evidence).Path 'old-release-report.json') "0.4.2"
           $upgradeMarker = Join-Path $old.userData 'studio-upgrade-marker.txt'
-          Set-Content $upgradeMarker 'preserve from v0.4.1 to v0.4.2'
+          Set-Content $upgradeMarker 'preserve from v0.4.2 to v0.4.3'
           $upgradeHash = (Get-FileHash $upgradeMarker).Hash
           Install-Studio
           $new = Smoke-Studio (Join-Path (Resolve-Path evidence).Path 'upgrade-report.json')
           if ($new.userData -ne $old.userData -or !(Test-Path $upgradeMarker) -or (Get-FileHash $upgradeMarker).Hash -ne $upgradeHash) { throw "Version upgrade changed data" }
-          @{ clean=$true; repair=$true; upgradeFrom="0.4.1"; upgradeTo="0.4.2"; upgrade=$true; recovery=$true; preservedUserData=$true; uninstall=$true; installerSha256=(Get-FileHash $installer.FullName).Hash; installerSize=$installer.Length } | ConvertTo-Json | Set-Content evidence/install-validation.json
+          # Candidate-only rollback smoke using the exact pinned release.
+          Install-Studio $prior.path
+          $rollback = Smoke-Studio (Join-Path (Resolve-Path evidence).Path 'rollback-report.json') "0.4.2"
+          if ($rollback.userData -ne $old.userData -or !(Test-Path $upgradeMarker) -or (Get-FileHash $upgradeMarker).Hash -ne $upgradeHash) { throw "Rollback changed user data" }
+          @{ rollback=$true; clean=$true; repair=$true; upgradeFrom="0.4.2"; upgradeTo="0.4.3"; upgrade=$true; recovery=$true; preservedUserData=$true; uninstall=$true; installerSha256=(Get-FileHash $installer.FullName).Hash; installerSize=$installer.Length } | ConvertTo-Json | Set-Content evidence/install-validation.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
