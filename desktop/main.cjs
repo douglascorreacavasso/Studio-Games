@@ -57,9 +57,8 @@ if(!app.requestSingleInstanceLock())app.quit();else{
 // Controles nativos do Electron no Windows. O restante do cliente é do projeto.
 function comTopoDesktop(options) {
   if (process.platform !== 'win32') return new BrowserWindow(options);
-  const color = options.backgroundColor || '#101a26';
-  const w = new BrowserWindow({...options, titleBarStyle:'hidden',
-    titleBarOverlay:{color, symbolColor:'#f1f5fb', height:30}});
+  const w = new BrowserWindow({...options,titleBarStyle:'hidden',
+    titleBarOverlay:{color:'#00000000',symbolColor:'#f1f5fb',height:32}});
   const shape = () => {
     if (w.isDestroyed() || typeof w.setShape !== 'function' || w.isMinimized()) return;
     if (w.isMaximized() || w.isFullScreen()) { w.setShape([]); return; }
@@ -79,11 +78,11 @@ function comTopoDesktop(options) {
     if (w.isDestroyed()) return;
     w.webContents.insertCSS(`
       @media screen {
-        html { box-sizing:border-box!important; padding-top:30px!important }
-        body::before { content:""; position:fixed; inset:0 0 auto 0; height:30px; background:${color};
-          -webkit-app-region:drag; app-region:drag; z-index:2147483646 }
-        html:fullscreen {padding-top:0!important}
-        html:fullscreen body::before {display:none!important}
+        header {box-sizing:border-box!important;padding-right:max(148px,calc(100vw - env(titlebar-area-width, 100vw) - env(titlebar-area-x, 0px)))!important;
+          -webkit-app-region:drag;app-region:drag;flex-wrap:wrap}
+        header :is(button,a,input,select,textarea,label,nav,[onclick],[role=button],[tabindex],[contenteditable],canvas) {
+          -webkit-app-region:no-drag;app-region:no-drag}
+        html:fullscreen header {padding-right:initial!important}
       }`).catch(e=>console.warn('Topo da janela',e.message));
   });
   return w;
