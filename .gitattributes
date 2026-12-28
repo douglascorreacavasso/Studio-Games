@@ -5,3 +5,7 @@
 src/cain24-core/** -text
 src/cain-planner-bundle.js -text
 src/creative-mission.js -text
+
+# Exact CAIN R24 neural donor and receiver v2 adapter
+desktop/cain-neural-original/** -text whitespace=cr-at-eol
+desktop/receiver-neural-v2.cjs -text whitespace=cr-at-eol
