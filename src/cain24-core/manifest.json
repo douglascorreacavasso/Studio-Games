@@ -1,0 +1,12 @@
+{
+  "calibration.json": "2502750ef22d3bba1be61d04088fd9c2dd31aa032b6436f8b76bf26b6f3eb026",
+  "receiver.js": "e3328755e652b27b9bf4ed17ecc6a6cee60bacd76c69cb773d0c829ee5db7912",
+  "R24/engine/planner.js": "3b265926b791665308f15cb9b3ba63221e0b0f421743441431fbdbc41ed5ba6f",
+  "R23/engine/planner.js": "6896713ba99fa1cf44bfc86c7ad346c8352ef0504c2299e314677734e5d46623",
+  "R22/engine/planner.js": "03ccd4c4e65606e718ee5090704b9303d6b2a3847291302294da7e7ef1cb9629",
+  "R19/engine/contract.js": "59f4b0bc42d8b42200a9d29c955283917bea2951ecff56ed8a622fa154efde08",
+  "R18/engine/contract.js": "2c97fde2928b5cb6d2c1a0918c3d886ff6f9be7609805ffc0ec80d635b9c464e",
+  "R17/engine/contract.js": "8f909f7306be89284aaa9753c7c568377b8e693a509690b0af4953503f941cae",
+  "R17/engine/goal.js": "45734f8c657b793bf17305d0d8512cf02e9d2e4388ce984a95ff570fb4a9950c",
+  "R17/engine/translate.js": "74e482f3ead0b13440cd1c863eadf080524e3ac5518e06cf64c453b167979c2b"
+}

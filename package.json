@@ -1,6 +1,6 @@
 {
   "name": "studio-games",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Oficina modular independente de desenvolvimento de jogos",
   "author": "Douglas Corrêa Cavasso",
   "private": true,
@@ -34,7 +34,8 @@
       "vision-reference.html"
     ],
     "win": {
-      "target": "nsis"
+      "target": "nsis",
+      "icon": "assets/icon.ico"
     },
     "nsis": {
       "oneClick": false,

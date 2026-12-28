@@ -173,3 +173,7 @@ Leia [docs/TEXTURAS_10_NIVEIS.md](docs/TEXTURAS_10_NIVEIS.md). O nível solicita
 
 ## Referências ópticas OTA / OCROTA / VOTRA
 Abra `vision-reference.html` (em servidor local seguro, caso o navegador bloqueie WebCrypto em file://). Selecione manifest.json, reference.json e observed.png exportados pelo comando `bridge` dos motores. Verifica SHA-256 dos dois ativos, valida a malha aberta e apresenta uma vista aramada rotativa e a textura original. Não insere automaticamente a superfície no editor de sólidos, não ativa colisão, não inventa faces ou materiais PBR. A revisão permanece separada dos projetos de jogo.
+
+## 0.4.1 · CAIN: missões criativas
+
+Ateliê offline de fases originais: quatro universos e quatro mecânicas, até três alternativas com prova jogável. O caminho padrão é A* determinístico; CAIN R24 é opção simbólica experimental, com fallback R22. Consulte [contrato, validação, resultados e limites](docs/CAIN-R24-MISSOES.md). PLAYER e formatos nativos não são alterados.
