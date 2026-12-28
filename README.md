@@ -173,3 +173,7 @@ Leia [docs/TEXTURAS_10_NIVEIS.md](docs/TEXTURAS_10_NIVEIS.md). O nível solicita
 
 ## Referências ópticas OTA / OCROTA / VOTRA
 Abra `vision-reference.html` (em servidor local seguro, caso o navegador bloqueie WebCrypto em file://). Selecione manifest.json, reference.json e observed.png exportados pelo comando `bridge` dos motores. Verifica SHA-256 dos dois ativos, valida a malha aberta e apresenta uma vista aramada rotativa e a textura original. Não insere automaticamente a superfície no editor de sólidos, não ativa colisão, não inventa faces ou materiais PBR. A revisão permanece separada dos projetos de jogo.
+
+## Candidato 0.4.3 · CAIN missões criativas
+
+Integração sobre Studio Games 0.4.2, preservando recuperação, atualizador, RPG e intercâmbio PLAYER. [Detalhes e prova anterior](docs/CAIN-R24-MISSOES.md).
