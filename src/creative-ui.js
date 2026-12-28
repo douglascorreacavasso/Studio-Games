@@ -47,10 +47,16 @@ function render(host,ctx){
     const c=M.one(brief,i);attempts++;work+=c.work;
     if(c.status==="verified"&&!seen.has(c.signature)){seen.add(c.signature);found.push(c)}
    }
+   let neuralNote="";
+   if(brief.theme==="archive"&&brief.planner==="adaptive"&&["ordered","collect"].includes(brief.mode)&&root.SGCainNeural){
+    try{const n=await root.SGCainNeural.observe(scope,brief);neuralNote=" | CAIN MLP: "+n.samples+" observacoes verificadas / partida a frio."}catch{neuralNote=" | CAIN MLP indisponivel; resultado normal preservado."}
+    if(token!==serial||!run.isConnected)return;
+   }
    const prior=new Map(memory(key).map(x=>[x.signature,x.verdict]));const rank=c=>prior.get(c.signature)==="useful"?0:prior.get(c.signature)==="not_useful"?2:1;
    found.sort((a,b)=>rank(a)-rank(b)||a.work-b.work);
    for(let i=0;i<found.length;i++)out.append(card(found[i],i));
    status.textContent=found.length?found.length+" alternativas verificadas em "+attempts+" layouts · "+work+" transições totais.":"Abstenção: nenhuma fase venceu no orçamento/tempo solicitado.";
+     status.textContent+=neuralNote;
   }catch(e){status.textContent="Recusado: "+e.message}finally{if(token===serial){busy=false;run.disabled=false;prog.className="sgc-progress done"}}
  };
 }

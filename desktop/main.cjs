@@ -5,6 +5,7 @@ let win=null;
 const root=path.join(__dirname,'..'),file=path.join(root,'oficina.html'),models=path.join(root,'modelos.html'),icon=path.join(root,'assets','icon.png');
 const prefs={contextIsolation:true,nodeIntegration:false,sandbox:true,preload:path.join(__dirname,'preload.cjs')};
 function setupRecovery(){const r=require('./recovery.cjs').recovery(path.join(app.getPath('userData'),'recovery-v1'));for(const name of ['save','list','read'])ipcMain.handle('sg:recovery:'+name,(event,kind,...args)=>{const expected=kind==='workspace'?file:kind==='template'?models:null;if(!expected||!event.senderFrame||event.senderFrame.parent||event.senderFrame.url!==pathToFileURL(expected).href)throw Error('Origem de recuperação inválida');return r[name](kind,...args);});}
+function setupNeural(){const svc=require('./creative-neural.cjs').service(path.join(app.getPath('userData'),'cain-r24-neural-v2'));ipcMain.handle('sg:cain:observe',(event,scope,brief)=>{if(!event.senderFrame||event.senderFrame.parent||event.senderFrame.url!==pathToFileURL(file).href)throw Error('Origem invalida');return svc.observe(scope,brief);});}
 async function createModels(){
  const child=new BrowserWindow({width:1180,height:850,parent:win,icon,webPreferences:prefs});
  child.webContents.setWindowOpenHandler(()=>({action:'deny'}));
@@ -43,11 +44,35 @@ async function installedSmoke(report){
  try{fs.writeFileSync(report,JSON.stringify(result,null,2));}catch(e){console.error(e);app.exit(2);return;}
  app.exit(result.ok?0:1);
 }
+async function neuralSmoke(report){
+ const out={ok:false,version:app.getVersion(),packaged:app.isPackaged,userData:app.getPath("userData")};
+ const w=new BrowserWindow({show:false,width:1000,height:800,webPreferences:{...prefs,backgroundThrottling:false}});
+ try{
+  await w.loadFile(file);
+  out.ui=await w.webContents.executeJavaScript(`(async()=>{const sleep=()=>new Promise(r=>setTimeout(r,25));document.querySelector('[data-tab=creative]').click();
+   const set=(id,v)=>{const e=document.querySelector('#'+id);e.value=v;e.dispatchEvent(new Event('change'))};
+   const run=async()=>{document.querySelector('#sgcRun').click();for(let i=0;i<300;i++){await sleep();if(!document.querySelector('#sgcRun').disabled)return document.querySelector('#sgcStatus').textContent}throw Error('time out')};
+   set('sgcTheme','archive');set('sgcSeed','1');set('sgcDifficulty','short');set('sgcBudget','1500');set('sgcTime','60');
+   const base=await run();if(!base.includes('alternativas verificadas')||base.includes('CAIN MLP:'))throw Error('baseline');
+   set('sgcPlanner','adaptive');const good=await run();if(!good.includes('CAIN MLP:'))throw Error('missing native MLP receipt');
+   set('sgcTime','3');const bad=await run();if(!bad.includes('CAIN MLP:'))throw Error('missing native abstention');
+   return{base,good,bad};})()`);
+  const dir=path.join(app.getPath("userData"),"cain-r24-neural-v2");
+  const files=fs.readdirSync(dir).filter(x=>x.endsWith(".json"));if(files.length!==1)throw Error("isolated state count");
+  const state=JSON.parse(fs.readFileSync(path.join(dir,files[0])));
+  if(state.ledger.length!==2||state.snapshot.state.functionalGuard!==null)throw Error("cold-start invalid");
+  out.samples=state.ledger.length;out.classes=[state.ledger.filter(r=>r.event.y===0).length,state.ledger.filter(r=>r.event.y===1).length];out.weights=state.snapshot.initial_sha;out.snapshot=state.snapshot.sha;
+  if(out.classes[0]!==1||out.classes[1]!==1)throw Error("both native outcomes required");
+  out.ok=true;
+ }catch(e){out.error=String(e)}finally{fs.writeFileSync(report,JSON.stringify(out,null,2));app.exit(out.ok?0:1);}
+}
 if(!app.requestSingleInstanceLock())app.quit();else{
  app.on('second-instance',()=>{if(win){if(win.isMinimized())win.restore();win.focus();}});
  app.whenReady().then(async()=>{
-  setupRecovery();
+  setupRecovery();setupNeural();
   Menu.setApplicationMenu(Menu.buildFromTemplate([{label:'Studio Games',submenu:[{label:'Verificar atualizações',click:()=>checkUpdate(true)},{role:'quit',label:'Sair'}]},{label:'Visualização',submenu:[{role:'resetZoom'},{role:'zoomIn'},{role:'zoomOut'},{role:'togglefullscreen'}]}]));
+  const neural=process.argv.find(a=>a.startsWith('--studio-neural-report='));
+  if(neural){const report=neural.slice('--studio-neural-report='.length);if(!path.isAbsolute(report)||!process.argv.some(a=>a.startsWith('--user-data-dir='))){app.exit(2);return;}return neuralSmoke(report);}
   const smoke=process.argv.find(a=>a.startsWith('--studio-smoke-report='));
   if(smoke){const report=smoke.slice('--studio-smoke-report='.length);if(!path.isAbsolute(report)){app.exit(2);return;}return installedSmoke(report);}await create();setTimeout(()=>checkUpdate(false),3000);
  }).catch(e=>{console.error(e);app.exit(1);});
