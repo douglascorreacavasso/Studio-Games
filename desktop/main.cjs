@@ -26,6 +26,7 @@ async function installedSmoke(report){
  try{
   await create();
   result.workshop=await win.webContents.executeJavaScript("Boolean(document.querySelector('#view') && document.querySelector('#tabs') && document.title)");
+  result.creative=await win.webContents.executeJavaScript(`(async()=>{const name=document.querySelector('#projectName').textContent;document.querySelector('[data-tab=creative]').click();document.querySelector('#sgcRun').click();for(let i=0;i<200;i++){if(document.querySelector('#sgcResults')?.querySelectorAll('.sgc-card').length===3)return document.querySelector('#projectName').textContent===name&&document.querySelector('#sgcPlanner').value==='baseline';await new Promise(r=>setTimeout(r,50));}return false;})()`);
   let child=await createModels();
   result.models=await child.webContents.executeJavaScript("document.querySelectorAll('[data-template]').length");
   result.rpg=await child.webContents.executeJavaScript("document.querySelector('[data-template=quest]').click();document.querySelector('#rpgEnable').click();JSON.parse(document.querySelector('#json').value).rpg.maxHp===100");
@@ -34,7 +35,7 @@ async function installedSmoke(report){
   child.close();child=await createModels();
   result.recovery=await child.webContents.executeJavaScript(`(async()=>{document.querySelector('#recoveryOpen').click();window.confirm=()=>true;let b;for(let i=0;i<150;i++){b=document.querySelector('[data-snapshot="'+${JSON.stringify(backup.id)}+'"]');if(b)break;await new Promise(r=>setTimeout(r,50));}if(!b)throw Error('Cópia não apareceu após reabrir');b.click();for(let i=0;i<150;i++){const p=JSON.parse(document.querySelector('#json').value);if(p.name===${JSON.stringify(draft)}){const a=await SGDesktopRecovery.read('template',${JSON.stringify(backup.id)});return a.sha256===${JSON.stringify(backup.sha256)}&&p.rpg.maxHp===100;}await new Promise(r=>setTimeout(r,50));}return false;})()`);
   result.recoveryId=backup.id;result.recoverySha256=backup.sha256;
-  if(!result.packaged||!result.workshop||result.models!==13||!result.rpg||!result.recovery)throw Error('Interface instalada incompleta');
+  if(!result.packaged||!result.workshop||!result.creative||result.models!==13||!result.rpg||!result.recovery)throw Error('Interface instalada incompleta');
   fs.mkdirSync(path.dirname(report),{recursive:true});
   fs.writeFileSync(path.join(path.dirname(report),'studio-installed.png'),(await child.webContents.capturePage()).toPNG());
   result.ok=true;

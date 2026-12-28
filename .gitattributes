@@ -1,2 +1,7 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# CAIN exact byte pins
+src/cain24-core/** -text
+src/cain-planner-bundle.js -text
+src/creative-mission.js -text
